@@ -18,7 +18,6 @@ export function InstagramFloat() {
           "radial-gradient(circle at 30% 110%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285AEB 90%)",
       }}
     >
-      <span className="absolute inline-flex h-full w-full rounded-full bg-pink-500/30 opacity-40 animate-ping" />
       <Instagram className="relative w-6 h-6" strokeWidth={2} />
     </motion.a>
   );
