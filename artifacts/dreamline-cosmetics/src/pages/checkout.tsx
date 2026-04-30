@@ -16,6 +16,9 @@ import { useAuth } from "@/lib/auth";
 import { BUSINESS, formatKES, whatsappLink } from "@/lib/business";
 import { api, type DeliveryZone, type ApiOrder } from "@/lib/api";
 
+const DELIVERY_NOTE =
+  "Delivery fee is confirmed via WhatsApp with our team after you place the order — paid separately to the rider.";
+
 type Step = "form" | "processing" | "result";
 
 export default function CheckoutPage() {
@@ -80,8 +83,11 @@ export default function CheckoutPage() {
     () => zones?.find((z) => z.id === zoneId) || null,
     [zones, zoneId],
   );
-  const deliveryFee = selectedZone?.fee ?? 0;
-  const total = subtotal + deliveryFee;
+  // Delivery fees are intentionally not added to the order total — the rider
+  // fee is communicated and settled directly via WhatsApp with the admin.
+  // The M-Pesa STK push therefore charges the product subtotal only.
+  const total = subtotal;
+  const isPickup = zoneId === "pickup";
 
   // Poll order status while waiting for M-Pesa callback
   useEffect(() => {
@@ -278,7 +284,7 @@ export default function CheckoutPage() {
                       >
                         {zones.map((z) => (
                           <option key={z.id} value={z.id}>
-                            {z.name} — {z.fee === 0 ? "Free" : formatKES(z.fee)}
+                            {z.name}
                           </option>
                         ))}
                       </select>
@@ -287,6 +293,12 @@ export default function CheckoutPage() {
                       <p className="text-xs text-muted-foreground mt-2">
                         ETA: {selectedZone.eta}
                       </p>
+                    )}
+                    {!isPickup && (
+                      <div className="mt-3 border border-border bg-muted/30 px-3 py-2.5 text-[11px] text-muted-foreground inline-flex items-start gap-2">
+                        <MessageCircle className="w-3.5 h-3.5 mt-0.5 text-primary flex-shrink-0" />
+                        <span>{DELIVERY_NOTE}</span>
+                      </div>
                     )}
                   </Field>
 
@@ -421,9 +433,7 @@ export default function CheckoutPage() {
                   <Row label="Subtotal" value={formatKES(subtotal)} />
                   <Row
                     label={`Delivery${selectedZone ? ` (${selectedZone.name.split(" (")[0]})` : ""}`}
-                    value={
-                      deliveryFee === 0 ? "Free" : formatKES(deliveryFee)
-                    }
+                    value={isPickup ? "Free pickup" : "Via WhatsApp"}
                   />
                   <div className="pt-3 border-t border-border flex justify-between items-baseline">
                     <span className="text-xs uppercase tracking-[0.25em] text-foreground">
@@ -433,6 +443,12 @@ export default function CheckoutPage() {
                       {formatKES(total)}
                     </span>
                   </div>
+                  {!isPickup && (
+                    <p className="text-[11px] text-muted-foreground pt-1 leading-relaxed">
+                      Delivery is settled separately on WhatsApp once we
+                      confirm your area.
+                    </p>
+                  )}
                 </div>
 
                 <div className="px-6 pb-6">
@@ -454,7 +470,7 @@ export default function CheckoutPage() {
                   </button>
                   <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-muted-foreground">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Secure checkout · Delivery KES rates apply
+                    Secure checkout · Delivery quoted on WhatsApp
                   </div>
                 </div>
               </div>

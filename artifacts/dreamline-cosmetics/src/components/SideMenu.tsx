@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Instagram, MessageCircle, MapPin, LogOut } from "lucide-react";
+import { X, Instagram, MessageCircle, MapPin, LogOut, Lock } from "lucide-react";
 import { BUSINESS, whatsappLink } from "@/lib/business";
 import { useAuth } from "@/lib/auth";
 
@@ -152,6 +152,13 @@ export function SideMenu({ open, onClose }: Props) {
                     </Link>
                   </>
                 )}
+                <Link
+                  href={user?.isAdmin ? "/admin" : "/login?redirect=/admin"}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-2 text-sm text-black/60 hover:text-black pt-2"
+                >
+                  <Lock className="w-4 h-4" /> Admin
+                </Link>
               </div>
 
               <div className="space-y-3 border-t border-black/10 pt-8">

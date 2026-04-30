@@ -22,34 +22,38 @@ export type DeliveryZone = {
   eta: string;
 };
 
+// Note: All delivery fees are 0 here because the actual fee is communicated
+// to the customer via WhatsApp after they place the order. The M-Pesa STK
+// push only charges the product subtotal; the rider's fee is settled on
+// chat with the admin.
 export const DELIVERY_ZONES: DeliveryZone[] = [
   { id: "pickup", name: "Pickup at shop (Muindi Mbingu, E6)", fee: 0, eta: "Same day" },
-  { id: "cbd", name: "Nairobi CBD", fee: 150, eta: "Same day" },
+  { id: "cbd", name: "Nairobi CBD", fee: 0, eta: "Same day" },
   {
     id: "nairobi-suburbs",
     name: "Nairobi suburbs (Westlands, Karen, Lavington, Kilimani)",
-    fee: 300,
+    fee: 0,
     eta: "Same day / next day",
   },
   {
     id: "nairobi-metro",
     name: "Greater Nairobi (Kasarani, Embakasi, Ruiru, Kikuyu)",
-    fee: 400,
+    fee: 0,
     eta: "1-2 days",
   },
   {
     id: "kiambu-machakos",
     name: "Kiambu / Thika / Machakos / Kajiado",
-    fee: 600,
+    fee: 0,
     eta: "2-3 days",
   },
   {
     id: "major-towns",
     name: "Mombasa, Kisumu, Eldoret, Nakuru, Nyeri",
-    fee: 850,
+    fee: 0,
     eta: "3-5 days",
   },
-  { id: "other", name: "Other locations in Kenya", fee: 1200, eta: "5-7 days" },
+  { id: "other", name: "Other locations in Kenya", fee: 0, eta: "5-7 days" },
 ];
 
 export function findZone(id: string): DeliveryZone | undefined {

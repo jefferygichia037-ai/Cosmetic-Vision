@@ -25,7 +25,6 @@ import { CartDrawer } from "@/components/CartDrawer";
 import { WishlistDrawer } from "@/components/WishlistDrawer";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { TikTokFloat } from "@/components/TikTokFloat";
-import { InstagramFloat } from "@/components/InstagramFloat";
 
 const queryClient = new QueryClient();
 
@@ -117,7 +116,6 @@ function App() {
               <WishlistDrawer />
               <WhatsAppFloat />
               <TikTokFloat />
-              <InstagramFloat />
               <Toaster />
             </CartProvider>
           </WishlistProvider>
