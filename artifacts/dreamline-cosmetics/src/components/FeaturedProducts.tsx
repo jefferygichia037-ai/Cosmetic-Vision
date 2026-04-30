@@ -262,7 +262,7 @@ export function FeaturedProducts() {
                       src={imgSrc}
                       alt={p.name}
                       loading="lazy"
-                      className="absolute inset-0 w-full h-full object-contain p-6 transition-transform duration-700 group-hover:scale-105 pointer-events-none"
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 pointer-events-none"
                     />
 
                     <button

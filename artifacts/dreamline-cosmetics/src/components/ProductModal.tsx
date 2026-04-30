@@ -134,7 +134,7 @@ export function ProductModal({ product, onClose }: Props) {
                 key={heroImage}
                 src={heroImage}
                 alt={product.name}
-                className="absolute inset-0 w-full h-full object-contain p-6 md:p-10"
+                className="absolute inset-0 w-full h-full object-cover"
               />
 
               {product.images.length > 1 && (
