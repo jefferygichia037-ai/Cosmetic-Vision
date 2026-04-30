@@ -129,7 +129,7 @@ export function SideMenu({ open, onClose }: Props) {
                         logout();
                         onClose();
                       }}
-                      className="inline-flex items-center gap-2 text-sm text-black/60 hover:text-black"
+                      className="inline-flex items-center gap-2 text-black/60 hover:text-black opacity-[1] font-extrabold text-[18px] text-center"
                     >
                       <LogOut className="w-4 h-4" /> Sign out
                     </button>
