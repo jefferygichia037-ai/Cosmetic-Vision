@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Edit3,
   ImagePlus,
   Loader2,
+  PackageX,
   Plus,
   RefreshCw,
   Search,
@@ -16,6 +18,17 @@ import { resolveProductImage } from "@/lib/productImage";
 type Props = { token: string | null };
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const LOW_STOCK_THRESHOLD = 5;
+
+type StockState = "out" | "low" | "ok";
+
+function stockState(pcs: number): StockState {
+  if (pcs <= 0) return "out";
+  if (pcs <= LOW_STOCK_THRESHOLD) return "low";
+  return "ok";
+}
+
+type StockFilter = "all" | StockState;
 
 async function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -49,9 +62,17 @@ export function ProductsAdmin({ token }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [editing, setEditing] = useState<
     { mode: "create" } | { mode: "edit"; product: ApiProduct } | null
   >(null);
+
+  const stockCounts = useMemo(() => {
+    const counts = { out: 0, low: 0, ok: 0 };
+    if (!products) return counts;
+    for (const p of products) counts[stockState(p.pcs)] += 1;
+    return counts;
+  }, [products]);
 
   const load = async () => {
     setLoading(true);
@@ -73,9 +94,14 @@ export function ProductsAdmin({ token }: Props) {
   const filtered = useMemo(() => {
     if (!products) return [];
     const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((p) => p.name.toLowerCase().includes(q));
-  }, [products, query]);
+    return products.filter((p) => {
+      if (q && !p.name.toLowerCase().includes(q)) return false;
+      if (stockFilter !== "all" && stockState(p.pcs) !== stockFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [products, query, stockFilter]);
 
   async function handleDelete(p: ApiProduct) {
     if (
@@ -129,15 +155,55 @@ export function ProductsAdmin({ token }: Props) {
         </div>
       </div>
 
-      <div className="px-6 py-4 border-b border-border">
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name…"
-            className="w-full pl-9 pr-3 py-2 bg-transparent border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
-          />
+      <div className="px-6 py-4 border-b border-border space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[200px] max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name…"
+              className="w-full pl-9 pr-3 py-2 bg-transparent border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StockChip
+              label="All"
+              count={products?.length ?? 0}
+              active={stockFilter === "all"}
+              onClick={() => setStockFilter("all")}
+              tone="neutral"
+            />
+            <StockChip
+              label="Out of stock"
+              count={stockCounts.out}
+              active={stockFilter === "out"}
+              onClick={() =>
+                setStockFilter(stockFilter === "out" ? "all" : "out")
+              }
+              tone="out"
+              icon={<PackageX className="w-3 h-3" />}
+            />
+            <StockChip
+              label={`Low (≤ ${LOW_STOCK_THRESHOLD})`}
+              count={stockCounts.low}
+              active={stockFilter === "low"}
+              onClick={() =>
+                setStockFilter(stockFilter === "low" ? "all" : "low")
+              }
+              tone="low"
+              icon={<AlertTriangle className="w-3 h-3" />}
+            />
+            <StockChip
+              label="In stock"
+              count={stockCounts.ok}
+              active={stockFilter === "ok"}
+              onClick={() =>
+                setStockFilter(stockFilter === "ok" ? "all" : "ok")
+              }
+              tone="ok"
+            />
+          </div>
         </div>
         {error && (
           <p className="text-sm text-destructive mt-3">{error}</p>
@@ -189,8 +255,8 @@ export function ProductsAdmin({ token }: Props) {
                   <td className="px-6 py-3 text-right text-foreground tabular-nums">
                     {formatKES(p.price)}
                   </td>
-                  <td className="px-6 py-3 text-right text-muted-foreground tabular-nums">
-                    {p.pcs}
+                  <td className="px-6 py-3 text-right">
+                    <StockBadge pcs={p.pcs} />
                   </td>
                   <td className="px-6 py-3 text-right">
                     <div className="inline-flex items-center gap-1">
@@ -516,5 +582,92 @@ function FormField({
         </span>
       )}
     </label>
+  );
+}
+
+const STOCK_BADGE_STYLES: Record<StockState, string> = {
+  out: "bg-destructive/10 text-destructive border-destructive/30",
+  low: "bg-amber-500/10 text-amber-600 border-amber-500/40 dark:text-amber-400",
+  ok: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 dark:text-emerald-400",
+};
+
+function StockBadge({ pcs }: { pcs: number }) {
+  const state = stockState(pcs);
+  const cls = STOCK_BADGE_STYLES[state];
+  if (state === "out") {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[10px] uppercase tracking-[0.18em] tabular-nums ${cls}`}
+      >
+        <PackageX className="w-3 h-3" /> Out
+      </span>
+    );
+  }
+  if (state === "low") {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] tabular-nums ${cls}`}
+      >
+        <AlertTriangle className="w-3 h-3" /> {pcs} left
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] tabular-nums ${cls}`}
+    >
+      {pcs}
+    </span>
+  );
+}
+
+const CHIP_TONES = {
+  neutral: {
+    active: "bg-foreground text-background border-foreground",
+    idle: "border-border text-muted-foreground hover:border-foreground hover:text-foreground",
+  },
+  out: {
+    active: "bg-destructive text-destructive-foreground border-destructive",
+    idle: "border-destructive/40 text-destructive hover:bg-destructive/10",
+  },
+  low: {
+    active: "bg-amber-500 text-white border-amber-500",
+    idle: "border-amber-500/40 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400",
+  },
+  ok: {
+    active: "bg-emerald-600 text-white border-emerald-600",
+    idle: "border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400",
+  },
+} as const;
+
+function StockChip({
+  label,
+  count,
+  active,
+  onClick,
+  tone,
+  icon,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+  tone: keyof typeof CHIP_TONES;
+  icon?: React.ReactNode;
+}) {
+  const palette = CHIP_TONES[tone];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] transition-colors ${
+        active ? palette.active : palette.idle
+      }`}
+      aria-pressed={active}
+    >
+      {icon}
+      <span>{label}</span>
+      <span className="tabular-nums opacity-80">{count}</span>
+    </button>
   );
 }
