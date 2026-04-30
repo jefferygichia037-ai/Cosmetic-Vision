@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useLocation } from "wouter";
-import { ShoppingBag, Menu, User } from "lucide-react";
+import { ShoppingBag, Menu, User, Heart } from "lucide-react";
 import { useCart } from "@/lib/cart";
+import { useWishlist } from "@/lib/wishlist";
 import { useAuth } from "@/lib/auth";
 import { SideMenu } from "@/components/SideMenu";
 
 export function Navbar() {
   const { count, open } = useCart();
+  const wishlist = useWishlist();
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -67,7 +69,7 @@ export function Navbar() {
             ksdreamline
           </Link>
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-4 md:gap-6">
             <button
               type="button"
               onClick={() => navigate(user ? "/account" : "/login")}
@@ -78,6 +80,19 @@ export function Navbar() {
               {user && (
                 <span className="hidden md:inline text-xs uppercase tracking-[0.15em]">
                   {user.name.split(" ")[0]}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={wishlist.open}
+              aria-label="Open wishlist"
+              className="relative p-2 hover:opacity-70 transition-opacity"
+            >
+              <Heart className="w-5 h-5" />
+              {wishlist.count > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-black text-[10px] font-semibold flex items-center justify-center">
+                  {wishlist.count}
                 </span>
               )}
             </button>

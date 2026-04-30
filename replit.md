@@ -62,6 +62,19 @@ Optional secrets — without them, orders still save and WhatsApp confirmation w
 - User auth: `/api/auth/signup`, `/api/auth/login`, `/api/auth/me`, `/api/auth/orders` — in-memory user store with scrypt password hashing, HMAC bearer tokens (signed with `SESSION_SECRET`, 30-day expiry). Frontend AuthProvider in `src/lib/auth.tsx`, token in `localStorage` key `dreamline-auth-token-v1`.
 - Pages: `/login`, `/signup`, `/account` (shows user profile + their orders by email/phone match).
 - Navbar: hamburger opens a slide-out `SideMenu` (links to all sections + sign-in/account + WhatsApp/Instagram/TikTok/address). Account icon links to `/login` or `/account` depending on auth state.
-- Floating buttons: WhatsApp (bottom-6) and TikTok `@bestskincareinkenya` (bottom-24) stack on the right.
+- Floating buttons: WhatsApp (bottom-6, green), TikTok `@bestskincareinkenya` (bottom-24, black), Instagram `@ks_dreamline` (bottom-[10.5rem], gradient) stack on the right.
 - Live order feed: `GET /api/admin/events` is an SSE stream (`text/event-stream`) emitted by `lib/events.ts` (EventEmitter) on order create/update/paid. Admin page (`/admin`) subscribes via EventSource, shows a live status pill and a real-time activity ticker. When `ADMIN_TOKEN` is set, SSE accepts the token via `?token=` query param (EventSource can't set custom headers).
 - Checkout pre-fills name/email/phone from the logged-in user and sends the bearer token so the order can be matched to the account.
+
+## Wishlist + Product modal (Apr 2026)
+
+- Wishlist: `src/lib/wishlist.tsx` (`WishlistProvider`, `useWishlist`) persists to localStorage `dreamline-wishlist-v1`. Heart toggle on every product card and inside `ProductModal`. Navbar shows a count badge next to the heart icon. `WishlistDrawer` slides in from the right with per-item "Move to bag" + remove, plus a bulk "Move all to bag" that opens the cart drawer.
+- ProductModal: opens when a product card image/title is clicked. Image gallery with thumbnails (carousel + arrows hidden when only one image), star rating, KES price, stock badge, qty stepper, Add to bag, Save to wishlist, About / Benefits / How to use copy from `src/lib/productDetails.ts` (categorized by product name keywords), and a WhatsApp consultation CTA. Closes on Esc/backdrop, locks body scroll while open.
+- AboutKSDreamline section: dark band between Testimonials and Newsletter with brand description and 3 services (free consultations, personalized recommendations, ongoing follow-ups) + "Book a free consultation" WhatsApp CTA.
+
+## Admin lockdown (Apr 2026)
+
+- A user is admin if their email matches a comma-separated entry in the `ADMIN_EMAILS` env var (`isAdminUser` in `artifacts/api-server/src/lib/users.ts`). The `publicUser` payload now includes `isAdmin`.
+- New endpoint: `GET /api/auth/verify` returns `{ valid, user }` for the current bearer token.
+- `adminGuard` (`routes/admin.ts`) accepts: (1) the legacy `ADMIN_TOKEN` header/query param, (2) a signed-in admin user's bearer JWT. **Fail-closed in production**: if neither `ADMIN_TOKEN` nor `ADMIN_EMAILS` is configured, the guard denies — the dev convenience that leaves it open only applies when `NODE_ENV !== "production"`.
+- `/admin` page: when signed in as admin, automatically uses `auth.token`. Otherwise shows an "Admins only" lock screen with a Sign in CTA (preserves `?redirect=/admin`) and a collapsible legacy admin-token form fallback. Login page sanitises the `redirect` param to same-origin paths only.

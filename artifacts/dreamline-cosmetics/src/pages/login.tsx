@@ -1,11 +1,20 @@
 import { useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { motion } from "framer-motion";
 import { useAuth } from "@/lib/auth";
+
+function safeRedirect(raw: string | null): string {
+  if (!raw) return "/account";
+  // Only allow same-app paths
+  if (!raw.startsWith("/") || raw.startsWith("//")) return "/account";
+  return raw;
+}
 
 export default function LoginPage() {
   const { login, loading } = useAuth();
   const [, navigate] = useLocation();
+  const search = useSearch();
+  const redirect = safeRedirect(new URLSearchParams(search).get("redirect"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -17,7 +26,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login({ email: email.trim(), password });
-      navigate("/account");
+      navigate(redirect);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
     } finally {

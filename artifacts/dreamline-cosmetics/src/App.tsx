@@ -16,12 +16,16 @@ import { FeaturedProducts } from "@/components/FeaturedProducts";
 import { Ritual } from "@/components/Ritual";
 import { Testimonials } from "@/components/Testimonials";
 import { Newsletter } from "@/components/Newsletter";
+import { AboutKSDreamline } from "@/components/AboutKSDreamline";
 import { Footer } from "@/components/Footer";
 import { CartProvider } from "@/lib/cart";
 import { AuthProvider } from "@/lib/auth";
+import { WishlistProvider } from "@/lib/wishlist";
 import { CartDrawer } from "@/components/CartDrawer";
+import { WishlistDrawer } from "@/components/WishlistDrawer";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { TikTokFloat } from "@/components/TikTokFloat";
+import { InstagramFloat } from "@/components/InstagramFloat";
 
 const queryClient = new QueryClient();
 
@@ -35,6 +39,7 @@ function Home() {
         <FeaturedProducts />
         <Ritual />
         <Testimonials />
+        <AboutKSDreamline />
         <Newsletter />
       </main>
       <Footer />
@@ -103,15 +108,19 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthProvider>
-          <CartProvider>
-            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-              <Router />
-            </WouterRouter>
-            <CartDrawer />
-            <WhatsAppFloat />
-            <TikTokFloat />
-            <Toaster />
-          </CartProvider>
+          <WishlistProvider>
+            <CartProvider>
+              <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+                <Router />
+              </WouterRouter>
+              <CartDrawer />
+              <WishlistDrawer />
+              <WhatsAppFloat />
+              <TikTokFloat />
+              <InstagramFloat />
+              <Toaster />
+            </CartProvider>
+          </WishlistProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>

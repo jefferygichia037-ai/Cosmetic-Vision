@@ -10,7 +10,22 @@ export type User = {
   createdAt: number;
 };
 
-export type PublicUser = Omit<User, "passwordHash" | "passwordSalt">;
+export type PublicUser = Omit<User, "passwordHash" | "passwordSalt"> & {
+  isAdmin: boolean;
+};
+
+function adminEmails(): Set<string> {
+  return new Set(
+    (process.env["ADMIN_EMAILS"] || "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+export function isAdminUser(user: User): boolean {
+  return adminEmails().has(user.email.toLowerCase());
+}
 
 const usersById = new Map<string, User>();
 const usersByEmail = new Map<string, string>();
@@ -23,7 +38,7 @@ export function publicUser(u: User): PublicUser {
   const { passwordHash, passwordSalt, ...rest } = u;
   void passwordHash;
   void passwordSalt;
-  return rest;
+  return { ...rest, isAdmin: isAdminUser(u) };
 }
 
 export function findUserByEmail(email: string): User | undefined {

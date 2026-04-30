@@ -149,6 +149,7 @@ export type AuthUser = {
   email: string;
   phone?: string;
   createdAt: number;
+  isAdmin: boolean;
 };
 
 export type AuthResponse = { token: string; user: AuthUser };

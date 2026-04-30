@@ -3,7 +3,9 @@ import { motion } from "framer-motion";
 import { Heart, Plus, Search, Filter, Star } from "lucide-react";
 import productsData from "@/data-products.json";
 import { useCart } from "@/lib/cart";
+import { useWishlist } from "@/lib/wishlist";
 import { formatKES } from "@/lib/business";
+import { ProductModal, type ModalProduct } from "./ProductModal";
 
 type Product = {
   name: string;
@@ -62,7 +64,9 @@ export function FeaturedProducts() {
   const [sort, setSort] = useState("featured");
   const [visible, setVisible] = useState(24);
   const [justAdded, setJustAdded] = useState<number | null>(null);
+  const [modalProduct, setModalProduct] = useState<ModalProduct | null>(null);
   const { add } = useCart();
+  const wishlist = useWishlist();
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -99,6 +103,27 @@ export function FeaturedProducts() {
     setTimeout(() => setJustAdded(null), 800);
   };
 
+  const openModal = (p: Product & { _i: number }) => {
+    setModalProduct({
+      productId: p._i,
+      name: p.name,
+      price: p.price,
+      pcs: p.pcs,
+      rating: rating(p._i),
+      reviewCount: reviewCount(p._i),
+      images: [`${baseUrl}/${imageForIndex(p._i)}`],
+    });
+  };
+
+  const handleWishlist = (p: Product & { _i: number }) => {
+    wishlist.toggle({
+      productId: p._i,
+      name: p.name,
+      price: p.price,
+      image: imageForIndex(p._i),
+    });
+  };
+
   return (
     <section id="shop" className="bg-background">
       <div className="border-y border-border/60 bg-muted/40">
@@ -115,6 +140,12 @@ export function FeaturedProducts() {
             <span className="text-primary font-medium">
               {filtered.length} Products
             </span>
+            {wishlist.count > 0 && (
+              <span className="text-foreground/70 inline-flex items-center gap-1.5">
+                <Heart className="w-3.5 h-3.5 fill-primary text-primary" />
+                {wishlist.count} saved
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3 w-full md:w-auto">
             <div className="relative flex-1 md:w-72">
@@ -160,6 +191,7 @@ export function FeaturedProducts() {
               const r = rating(i);
               const rc = reviewCount(i);
               const added = justAdded === i;
+              const saved = wishlist.has(i);
               return (
                 <motion.div
                   key={`${p.name}-${i}`}
@@ -190,23 +222,45 @@ export function FeaturedProducts() {
 
                     <button
                       type="button"
-                      aria-label="Add to wishlist"
-                      className="absolute top-3 right-3 z-10 w-9 h-9 flex items-center justify-center text-foreground/70 hover:text-primary transition-colors"
+                      aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
+                      aria-pressed={saved}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleWishlist(p);
+                      }}
+                      className={`absolute top-3 right-3 z-10 w-9 h-9 flex items-center justify-center transition-colors ${
+                        saved ? "text-primary" : "text-foreground/70 hover:text-primary"
+                      }`}
                     >
-                      <Heart className="w-5 h-5" strokeWidth={1.5} />
+                      <Heart
+                        className={`w-5 h-5 transition-all ${saved ? "fill-primary scale-110" : ""}`}
+                        strokeWidth={1.5}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={`View ${p.name}`}
+                      onClick={() => openModal(p)}
+                      className="absolute inset-0 z-0 cursor-pointer"
+                    >
+                      <span className="sr-only">View {p.name}</span>
                     </button>
 
                     <img
                       src={`${baseUrl}/${imageForIndex(i)}`}
                       alt={p.name}
                       loading="lazy"
-                      className="absolute inset-0 w-full h-full object-contain p-6 transition-transform duration-700 group-hover:scale-105"
+                      className="absolute inset-0 w-full h-full object-contain p-6 transition-transform duration-700 group-hover:scale-105 pointer-events-none"
                     />
 
                     <button
                       type="button"
                       aria-label={`Add ${p.name} to bag`}
-                      onClick={() => handleAdd(p)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleAdd(p);
+                      }}
                       className={`absolute bottom-3 right-3 z-10 w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
                         added
                           ? "bg-primary text-primary-foreground opacity-100 translate-y-0"
@@ -221,9 +275,15 @@ export function FeaturedProducts() {
                   </div>
 
                   <div className="pt-5 text-center">
-                    <h3 className="text-[11px] md:text-xs font-medium tracking-[0.18em] uppercase text-foreground leading-snug min-h-[2.5rem] flex items-center justify-center px-2">
-                      {p.name}
-                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => openModal(p)}
+                      className="block w-full text-center group/title"
+                    >
+                      <h3 className="text-[11px] md:text-xs font-medium tracking-[0.18em] uppercase text-foreground leading-snug min-h-[2.5rem] flex items-center justify-center px-2 group-hover/title:text-primary transition-colors">
+                        {p.name}
+                      </h3>
+                    </button>
                     <p className="mt-3 text-sm text-primary font-medium">
                       {formatKES(p.price)}
                     </p>
@@ -263,6 +323,8 @@ export function FeaturedProducts() {
           </div>
         )}
       </div>
+
+      <ProductModal product={modalProduct} onClose={() => setModalProduct(null)} />
     </section>
   );
 }

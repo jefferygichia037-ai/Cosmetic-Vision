@@ -112,10 +112,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  const authHeader = useCallback(
-    () => (token ? { Authorization: `Bearer ${token}` } : {}),
-    [token],
-  );
+  const authHeader = useCallback<() => Record<string, string>>(() => {
+    const h: Record<string, string> = {};
+    if (token) h.Authorization = `Bearer ${token}`;
+    return h;
+  }, [token]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ user, token, loading, signup, login, logout, authHeader }),

@@ -5,7 +5,7 @@ import {
   publicUser,
   verifyPassword,
 } from "../lib/users";
-import { signToken, requireUser } from "../lib/auth";
+import { signToken, requireUser, getRequestUser } from "../lib/auth";
 import { listOrders } from "../lib/store";
 
 const router: IRouter = Router();
@@ -69,6 +69,14 @@ router.post("/auth/login", (req, res) => {
 router.get("/auth/me", requireUser, (req, res) => {
   const user = (req as unknown as { user: import("../lib/users").User }).user;
   res.json({ user: publicUser(user) });
+});
+
+router.get("/auth/verify", (req, res) => {
+  const user = getRequestUser(req);
+  if (!user) {
+    return res.status(401).json({ valid: false, error: "Invalid or expired token" });
+  }
+  return res.json({ valid: true, user: publicUser(user) });
 });
 
 router.post("/auth/logout", (_req, res) => {

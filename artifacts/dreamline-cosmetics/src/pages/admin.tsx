@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "wouter";
-import { ArrowLeft, Download, RefreshCw, TrendingUp, Users, ShoppingBag, Wallet, Repeat, Activity } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import { ArrowLeft, Download, RefreshCw, TrendingUp, Users, ShoppingBag, Wallet, Repeat, Activity, Lock } from "lucide-react";
 import {
   api,
   adminEventStreamUrl,
@@ -9,6 +9,7 @@ import {
   type PitchResponse,
   type ApiOrder,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 const TOKEN_KEY = "dreamline-admin-token";
 
@@ -80,9 +81,13 @@ function StageBadge({ stage }: { stage: StoryResponse["stage"] }) {
 }
 
 export default function AdminPage() {
-  const [token, setToken] = useState<string | null>(() =>
+  const auth = useAuth();
+  const [, navigate] = useLocation();
+  const [legacyToken, setLegacyToken] = useState<string | null>(() =>
     typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_KEY) : null,
   );
+  // Prefer the signed-in admin user's auth token; fall back to the legacy ADMIN_TOKEN flow.
+  const token = auth.user?.isAdmin ? auth.token : legacyToken;
   const [tokenInput, setTokenInput] = useState("");
   const [needsAuth, setNeedsAuth] = useState(false);
 
@@ -126,9 +131,10 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
+    if (auth.loading) return;
     void loadAll(token);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [token, auth.loading]);
 
   useEffect(() => {
     if (needsAuth) {
@@ -186,14 +192,15 @@ export default function AdminPage() {
     const t = tokenInput.trim();
     if (!t) return;
     window.localStorage.setItem(TOKEN_KEY, t);
-    setToken(t);
+    setLegacyToken(t);
     setTokenInput("");
     void loadAll(t);
   }
 
   function handleSignOut() {
     window.localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
+    setLegacyToken(null);
+    if (auth.user?.isAdmin) auth.logout();
     setMetrics(null);
     setStory(null);
     setPitch(null);
@@ -216,31 +223,51 @@ export default function AdminPage() {
   }
 
   if (needsAuth) {
+    const signedInAsNonAdmin = auth.user && !auth.user.isAdmin;
     return (
       <div className="max-w-md mx-auto px-6 py-32">
         <Link href="/" className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-muted-foreground hover:text-foreground transition-colors mb-12">
           <ArrowLeft className="w-3 h-3" /> Back to store
         </Link>
+        <div className="flex items-center gap-2 mb-3">
+          <Lock className="w-4 h-4 text-primary" />
+          <span className="text-[10px] uppercase tracking-[0.3em] text-primary">Admins only</span>
+        </div>
         <h1 className="font-serif text-4xl text-foreground mb-3">Investor Cockpit</h1>
         <p className="text-sm text-muted-foreground mb-10">
-          Sign in with your admin token to view live business metrics and the pitch.
+          {signedInAsNonAdmin
+            ? `You're signed in as ${auth.user?.email}, which doesn't have admin access. Sign in with an admin account to continue.`
+            : "Sign in with your admin account to view live business metrics and the pitch."}
         </p>
-        <form onSubmit={handleSignIn} className="space-y-4">
-          <input
-            type="password"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="Admin token"
-            className="w-full border border-border bg-background px-4 py-3 text-sm focus:outline-none focus:border-foreground"
-            autoFocus
-          />
-          <button
-            type="submit"
-            className="w-full bg-foreground text-background px-6 py-3 text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity"
-          >
-            Enter
-          </button>
-        </form>
+
+        <button
+          type="button"
+          onClick={() => navigate("/login?redirect=/admin")}
+          className="w-full bg-foreground text-background px-6 py-3 text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity mb-6"
+        >
+          {auth.user ? "Switch account" : "Sign in"}
+        </button>
+
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer hover:text-foreground">
+            Use legacy admin token
+          </summary>
+          <form onSubmit={handleSignIn} className="space-y-3 mt-4">
+            <input
+              type="password"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder="Admin token"
+              className="w-full border border-border bg-background px-4 py-3 text-sm focus:outline-none focus:border-foreground"
+            />
+            <button
+              type="submit"
+              className="w-full border border-foreground text-foreground px-6 py-3 text-xs uppercase tracking-[0.2em] hover:bg-foreground hover:text-background transition-colors"
+            >
+              Enter with token
+            </button>
+          </form>
+        </details>
       </div>
     );
   }
