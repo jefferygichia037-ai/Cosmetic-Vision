@@ -4,11 +4,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Plus, Minus, Trash2, ShoppingBag } from "lucide-react";
 import { useCart } from "@/lib/cart";
 import { formatKES } from "@/lib/business";
+import { resolveProductImage } from "@/lib/productImage";
 
 export function CartDrawer() {
   const { items, isOpen, close, remove, setQuantity, subtotal, count } =
     useCart();
-  const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, "");
 
   useEffect(() => {
     if (isOpen) document.body.style.overflow = "hidden";
@@ -85,7 +85,7 @@ export function CartDrawer() {
                     >
                       <div className="w-20 h-24 flex-shrink-0 bg-muted/60 overflow-hidden">
                         <img
-                          src={`${baseUrl}/${item.image}`}
+                          src={resolveProductImage(item.image)}
                           alt={item.name}
                           className="w-full h-full object-contain p-2"
                         />

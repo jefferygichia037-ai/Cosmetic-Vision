@@ -1,50 +1,31 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Heart, Plus, Search, Filter, Star } from "lucide-react";
-import productsData from "@/data-products.json";
+import { Heart, Plus, Search, Filter, Star, Loader2 } from "lucide-react";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/lib/wishlist";
 import { formatKES } from "@/lib/business";
+import { api, type ApiProduct } from "@/lib/api";
+import { resolveProductImage } from "@/lib/productImage";
 import { ProductModal, type ModalProduct } from "./ProductModal";
 
-type Product = {
-  name: string;
-  pcs: number;
-  price: number;
-};
-
-const PRODUCTS = productsData as Product[];
-const TOTAL_IMAGES = 48;
-
-const IMAGE_OVERRIDES: Record<number, string> = {
-  52: "products/medicube_zero_pore_serum.jpg",
-  53: "products/anua_70_peach_niacin_serum.jpg",
-  54: "products/anua_10_azelaic_serum.jpg",
-  55: "products/anua_10_niacinamide_serum.jpg",
-  56: "products/anua_100_pdrn_capsule_serum.jpg",
-  57: "products/medicube_zero_pore_one_day.jpg",
-  59: "products/nine_less_1pct_kojic_acid_serum.jpg",
-  60: "products/reedle_shot_lifting_serum.jpg",
-  61: "products/boj_glow_deep_serum.jpg",
-  62: "products/boj_glow_serum.jpg",
-  63: "products/eqqual_berry_plumping_serum.jpg",
-  64: "products/eqqual_berry_plumping_serum.jpg",
-};
-
-function imageForIndex(i: number) {
-  return IMAGE_OVERRIDES[i] ?? `products/product_${(i % TOTAL_IMAGES) + 1}.png`;
-}
-
-function rating(i: number) {
-  const r = 4 + ((i * 37) % 10) / 10;
+function ratingFor(id: string) {
+  // Stable pseudo-random rating from id (so it doesn't jiggle between renders).
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  const r = 4 + (h % 10) / 10;
   return Math.min(5, Math.round(r * 10) / 10);
 }
 
-function reviewCount(i: number) {
-  return 12 + ((i * 53) % 240);
+function reviewCountFor(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 17 + id.charCodeAt(i)) >>> 0;
+  return 12 + (h % 240);
 }
 
-function badge(p: Product, i: number): { label: string; tone: "sale" | "out" | "new" } | null {
+function badge(
+  p: ApiProduct,
+  i: number,
+): { label: string; tone: "sale" | "out" | "new" } | null {
   if (p.pcs <= 1) return { label: "LOW STOCK", tone: "out" };
   if (i % 9 === 0) return { label: "ON SALE", tone: "sale" };
   if (i % 11 === 0) return { label: "NEW", tone: "new" };
@@ -59,18 +40,38 @@ const SORT_OPTIONS = [
 ];
 
 export function FeaturedProducts() {
-  const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, "");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("featured");
   const [visible, setVisible] = useState(24);
-  const [justAdded, setJustAdded] = useState<number | null>(null);
+  const [justAdded, setJustAdded] = useState<string | null>(null);
   const [modalProduct, setModalProduct] = useState<ModalProduct | null>(null);
+  const [products, setProducts] = useState<ApiProduct[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const { add } = useCart();
   const wishlist = useWishlist();
 
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listProducts()
+      .then((res) => {
+        if (cancelled) return;
+        setProducts(res.products);
+        setLoadError(null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setLoadError(e instanceof Error ? e.message : "Could not load products");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filtered = useMemo(() => {
+    if (!products) return [];
     const q = query.trim().toLowerCase();
-    let list = PRODUCTS.map((p, i) => ({ ...p, _i: i }));
+    let list = products.map((p, i) => ({ ...p, _i: i }));
     if (q) {
       list = list.filter((p) => p.name.toLowerCase().includes(q));
     }
@@ -88,39 +89,40 @@ export function FeaturedProducts() {
         break;
     }
     return list;
-  }, [query, sort]);
+  }, [query, sort, products]);
 
   const shown = filtered.slice(0, visible);
 
-  const handleAdd = (p: Product & { _i: number }) => {
+  const handleAdd = (p: ApiProduct) => {
     add({
-      productId: p._i,
+      productId: p.id,
       name: p.name,
       price: p.price,
-      image: imageForIndex(p._i),
+      image: p.image,
     });
-    setJustAdded(p._i);
+    setJustAdded(p.id);
     setTimeout(() => setJustAdded(null), 800);
   };
 
-  const openModal = (p: Product & { _i: number }) => {
+  const openModal = (p: ApiProduct) => {
     setModalProduct({
-      productId: p._i,
+      productId: p.id,
       name: p.name,
       price: p.price,
       pcs: p.pcs,
-      rating: rating(p._i),
-      reviewCount: reviewCount(p._i),
-      images: [`${baseUrl}/${imageForIndex(p._i)}`],
+      rating: ratingFor(p.id),
+      reviewCount: reviewCountFor(p.id),
+      images: [resolveProductImage(p.image)],
+      description: p.description,
     });
   };
 
-  const handleWishlist = (p: Product & { _i: number }) => {
+  const handleWishlist = (p: ApiProduct) => {
     wishlist.toggle({
-      productId: p._i,
+      productId: p.id,
       name: p.name,
       price: p.price,
-      image: imageForIndex(p._i),
+      image: p.image,
     });
   };
 
@@ -179,7 +181,15 @@ export function FeaturedProducts() {
       </div>
 
       <div className="max-w-[1400px] mx-auto px-6 md:px-12 py-10">
-        {shown.length === 0 ? (
+        {loadError ? (
+          <div className="py-32 text-center text-destructive text-sm">
+            {loadError}
+          </div>
+        ) : !products ? (
+          <div className="py-32 flex justify-center text-muted-foreground">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </div>
+        ) : shown.length === 0 ? (
           <div className="py-32 text-center text-muted-foreground">
             No products match "{query}".
           </div>
@@ -188,13 +198,14 @@ export function FeaturedProducts() {
             {shown.map((p, idx) => {
               const i = p._i;
               const b = badge(p, i);
-              const r = rating(i);
-              const rc = reviewCount(i);
-              const added = justAdded === i;
-              const saved = wishlist.has(i);
+              const r = ratingFor(p.id);
+              const rc = reviewCountFor(p.id);
+              const added = justAdded === p.id;
+              const saved = wishlist.has(p.id);
+              const imgSrc = resolveProductImage(p.image);
               return (
                 <motion.div
-                  key={`${p.name}-${i}`}
+                  key={p.id}
                   initial={{ opacity: 0, y: 24 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-60px" }}
@@ -248,7 +259,7 @@ export function FeaturedProducts() {
                     </button>
 
                     <img
-                      src={`${baseUrl}/${imageForIndex(i)}`}
+                      src={imgSrc}
                       alt={p.name}
                       loading="lazy"
                       className="absolute inset-0 w-full h-full object-contain p-6 transition-transform duration-700 group-hover:scale-105 pointer-events-none"

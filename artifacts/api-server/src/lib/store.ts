@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 export type OrderItem = {
-  productId: number;
+  productId: string;
   name: string;
   price: number;
   quantity: number;

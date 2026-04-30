@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft, Download, RefreshCw, TrendingUp, Users, ShoppingBag, Wallet, Repeat, Activity, Lock } from "lucide-react";
+import { ProductsAdmin } from "@/components/ProductsAdmin";
 import {
   api,
   adminEventStreamUrl,
@@ -432,6 +433,10 @@ export default function AdminPage() {
       )}
 
       <div className="mt-16">
+        <ProductsAdmin token={token} />
+      </div>
+
+      <div className="mt-16">
         <div className="flex items-end justify-between mb-6">
           <div>
             <span className="text-primary uppercase tracking-[0.2em] text-xs font-semibold mb-2 block">
@@ -442,7 +447,7 @@ export default function AdminPage() {
             </h2>
           </div>
           <span className="text-xs text-muted-foreground">
-            Streams new orders & M-Pesa confirmations as they happen
+            Streams new orders &amp; payment updates as they happen
           </span>
         </div>
         <div className="border border-border bg-card">

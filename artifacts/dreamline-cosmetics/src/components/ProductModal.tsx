@@ -20,13 +20,16 @@ import {
 } from "@/lib/productDetails";
 
 export type ModalProduct = {
-  productId: number;
+  productId: string;
   name: string;
   price: number;
   pcs: number;
   rating: number;
   reviewCount: number;
   images: string[];
+  /** Admin-supplied description from the products API. When present it is
+   * used in place of the heuristic "About this product" copy. */
+  description?: string;
 };
 
 type Props = {
@@ -295,28 +298,36 @@ export function ProductModal({ product, onClose }: Props) {
               <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
                 About this product
               </p>
-              <p className="text-sm leading-relaxed text-foreground/80">
-                {details.intro}
-              </p>
-              <ul className="space-y-2">
-                {details.benefits.map((b) => (
-                  <li
-                    key={b}
-                    className="flex gap-2 text-sm text-foreground/80"
-                  >
-                    <Check className="w-4 h-4 text-primary mt-0.5 flex-none" />
-                    <span>{b}</span>
-                  </li>
-                ))}
-              </ul>
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mt-4 mb-2">
-                  How to use
+              {product.description ? (
+                <p className="text-sm leading-relaxed text-foreground/80 whitespace-pre-line">
+                  {product.description}
                 </p>
-                <p className="text-sm leading-relaxed text-foreground/80">
-                  {details.how}
-                </p>
-              </div>
+              ) : (
+                <>
+                  <p className="text-sm leading-relaxed text-foreground/80">
+                    {details.intro}
+                  </p>
+                  <ul className="space-y-2">
+                    {details.benefits.map((b) => (
+                      <li
+                        key={b}
+                        className="flex gap-2 text-sm text-foreground/80"
+                      >
+                        <Check className="w-4 h-4 text-primary mt-0.5 flex-none" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground mt-4 mb-2">
+                      How to use
+                    </p>
+                    <p className="text-sm leading-relaxed text-foreground/80">
+                      {details.how}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
 
             <a

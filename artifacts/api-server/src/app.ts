@@ -3,6 +3,7 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { UPLOADS_DIR } from "./lib/products";
 
 const app: Express = express();
 
@@ -28,6 +29,16 @@ app.use(
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Serve uploaded product images (long-lived cache OK; filenames are unique per upload)
+app.use(
+  "/api/uploads/products",
+  express.static(UPLOADS_DIR, {
+    maxAge: "30d",
+    fallthrough: true,
+    index: false,
+  }),
+);
 
 app.use("/api", router);
 

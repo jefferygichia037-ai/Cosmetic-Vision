@@ -9,7 +9,7 @@ import {
 } from "react";
 
 export type CartItem = {
-  productId: number;
+  productId: string;
   name: string;
   price: number;
   image: string;
@@ -22,8 +22,8 @@ type CartState = {
   count: number;
   isOpen: boolean;
   add: (item: Omit<CartItem, "quantity">, qty?: number) => void;
-  remove: (productId: number) => void;
-  setQuantity: (productId: number, qty: number) => void;
+  remove: (productId: string) => void;
+  setQuantity: (productId: string, qty: number) => void;
   clear: () => void;
   open: () => void;
   close: () => void;
@@ -71,11 +71,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const remove = useCallback((productId: number) => {
+  const remove = useCallback((productId: string) => {
     setItems((prev) => prev.filter((p) => p.productId !== productId));
   }, []);
 
-  const setQuantity = useCallback((productId: number, qty: number) => {
+  const setQuantity = useCallback((productId: string, qty: number) => {
     setItems((prev) =>
       prev
         .map((p) =>

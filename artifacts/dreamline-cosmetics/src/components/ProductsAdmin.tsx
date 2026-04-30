@@ -1,0 +1,520 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Edit3,
+  ImagePlus,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+import { api, type ApiProduct } from "@/lib/api";
+import { formatKES } from "@/lib/business";
+import { resolveProductImage } from "@/lib/productImage";
+
+type Props = { token: string | null };
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+async function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+type FormState = {
+  name: string;
+  price: string;
+  pcs: string;
+  description: string;
+  image: string;
+  imageDataUrl: string | null;
+};
+
+const EMPTY_FORM: FormState = {
+  name: "",
+  price: "",
+  pcs: "",
+  description: "",
+  image: "",
+  imageDataUrl: null,
+};
+
+export function ProductsAdmin({ token }: Props) {
+  const [products, setProducts] = useState<ApiProduct[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<
+    { mode: "create" } | { mode: "edit"; product: ApiProduct } | null
+  >(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.listProducts();
+      setProducts(res.products);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load products");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const filtered = useMemo(() => {
+    if (!products) return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter((p) => p.name.toLowerCase().includes(q));
+  }, [products, query]);
+
+  async function handleDelete(p: ApiProduct) {
+    if (
+      !window.confirm(
+        `Delete "${p.name}"? This removes it from the storefront immediately.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.deleteProduct(p.id, token);
+      setProducts((prev) => (prev ? prev.filter((x) => x.id !== p.id) : prev));
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Delete failed");
+    }
+  }
+
+  return (
+    <div className="border border-border bg-card">
+      <div className="px-6 py-5 border-b border-border flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span className="text-primary uppercase tracking-[0.2em] text-xs font-semibold mb-1 block">
+            Catalogue
+          </span>
+          <h2 className="font-serif text-2xl text-foreground">
+            Manage products
+          </h2>
+          <p className="text-xs text-muted-foreground mt-1">
+            Add, edit and remove every product on the storefront. Image uploads
+            stay on the API server.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 border border-border px-4 py-2 text-xs uppercase tracking-[0.2em] hover:bg-card transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing({ mode: "create" })}
+            className="inline-flex items-center gap-2 bg-foreground text-background px-4 py-2 text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add product
+          </button>
+        </div>
+      </div>
+
+      <div className="px-6 py-4 border-b border-border">
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name…"
+            className="w-full pl-9 pr-3 py-2 bg-transparent border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
+          />
+        </div>
+        {error && (
+          <p className="text-sm text-destructive mt-3">{error}</p>
+        )}
+      </div>
+
+      {!products && loading ? (
+        <div className="px-8 py-16 text-sm text-muted-foreground text-center inline-flex items-center justify-center gap-2 w-full">
+          <Loader2 className="w-4 h-4 animate-spin" /> Loading products…
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="px-8 py-16 text-sm text-muted-foreground text-center">
+          No products match your search.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-[0.15em] text-muted-foreground border-b border-border">
+                <th className="px-6 py-3 font-normal">Product</th>
+                <th className="px-6 py-3 font-normal text-right">Price</th>
+                <th className="px-6 py-3 font-normal text-right">Stock</th>
+                <th className="px-6 py-3 font-normal text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((p) => (
+                <tr
+                  key={p.id}
+                  className="border-t border-border hover:bg-muted/30"
+                >
+                  <td className="px-6 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 bg-muted/40 flex-none">
+                        <img
+                          src={resolveProductImage(p.image)}
+                          alt=""
+                          className="w-full h-full object-contain p-1"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-foreground truncate">{p.name}</p>
+                        <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground font-mono">
+                          {p.id}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-3 text-right text-foreground tabular-nums">
+                    {formatKES(p.price)}
+                  </td>
+                  <td className="px-6 py-3 text-right text-muted-foreground tabular-nums">
+                    {p.pcs}
+                  </td>
+                  <td className="px-6 py-3 text-right">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ mode: "edit", product: p })}
+                        className="inline-flex items-center gap-1.5 border border-border px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] hover:border-foreground hover:bg-background transition-colors"
+                      >
+                        <Edit3 className="w-3 h-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(p)}
+                        className="inline-flex items-center gap-1.5 border border-border px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] text-destructive hover:border-destructive hover:bg-destructive/10 transition-colors"
+                      >
+                        <Trash2 className="w-3 h-3" /> Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {editing && (
+        <ProductEditor
+          token={token}
+          mode={editing.mode}
+          initial={editing.mode === "edit" ? editing.product : null}
+          onClose={() => setEditing(null)}
+          onSaved={(product) => {
+            setProducts((prev) => {
+              if (!prev) return [product];
+              const idx = prev.findIndex((x) => x.id === product.id);
+              if (idx === -1) return [product, ...prev];
+              const next = [...prev];
+              next[idx] = product;
+              return next;
+            });
+            setEditing(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ProductEditor({
+  token,
+  mode,
+  initial,
+  onClose,
+  onSaved,
+}: {
+  token: string | null;
+  mode: "create" | "edit";
+  initial: ApiProduct | null;
+  onClose: () => void;
+  onSaved: (p: ApiProduct) => void;
+}) {
+  const [form, setForm] = useState<FormState>(() =>
+    initial
+      ? {
+          name: initial.name,
+          price: String(initial.price),
+          pcs: String(initial.pcs),
+          description: initial.description ?? "",
+          image: initial.image,
+          imageDataUrl: null,
+        }
+      : EMPTY_FORM,
+  );
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const previewSrc = form.imageDataUrl
+    ? form.imageDataUrl
+    : form.image
+      ? resolveProductImage(form.image)
+      : null;
+
+  async function pickImage(file: File | null) {
+    if (!file) return;
+    if (file.size > MAX_IMAGE_BYTES) {
+      setErr("Image must be 5 MB or smaller.");
+      return;
+    }
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      setForm((f) => ({ ...f, imageDataUrl: dataUrl }));
+      setErr(null);
+    } catch {
+      setErr("Could not read that image.");
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    const name = form.name.trim();
+    const price = Number(form.price);
+    const pcs = Number(form.pcs);
+    if (!name || name.length < 2) {
+      setErr("Product name is required.");
+      return;
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      setErr("Price must be a non-negative number.");
+      return;
+    }
+    if (!Number.isFinite(pcs) || pcs < 0) {
+      setErr("Stock must be a non-negative number.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        name,
+        price,
+        pcs,
+        description: form.description,
+        ...(form.imageDataUrl ? { imageDataUrl: form.imageDataUrl } : {}),
+      };
+      const res =
+        mode === "edit" && initial
+          ? await api.updateProduct(initial.id, payload, token)
+          : await api.createProduct(payload, token);
+      onSaved(res.product);
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm flex items-stretch md:items-center justify-center md:p-6"
+      onClick={onClose}
+      aria-hidden="true"
+    >
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="relative bg-background w-full md:max-w-xl md:max-h-[92vh] overflow-y-auto shadow-2xl border border-border"
+      >
+        <div className="sticky top-0 z-10 bg-background px-6 py-4 border-b border-border flex items-center justify-between">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.3em] text-primary">
+              {mode === "edit" ? "Edit product" : "New product"}
+            </p>
+            <h3 className="font-serif text-xl text-foreground">
+              {mode === "edit" && initial ? initial.name : "Add a product"}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close editor"
+            className="w-9 h-9 inline-flex items-center justify-center hover:bg-muted/40"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="px-6 py-6 space-y-5">
+          <div className="border border-border bg-muted/20 p-4 flex gap-4">
+            <div className="w-28 h-28 bg-background border border-border flex items-center justify-center overflow-hidden flex-none">
+              {previewSrc ? (
+                <img
+                  src={previewSrc}
+                  alt=""
+                  className="w-full h-full object-contain p-2"
+                />
+              ) : (
+                <ImagePlus className="w-6 h-6 text-muted-foreground" />
+              )}
+            </div>
+            <div className="flex-1">
+              <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
+                Product image
+              </p>
+              <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
+                PNG, JPG or WebP up to 5 MB. Square images look best on the
+                grid.
+              </p>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => void pickImage(e.target.files?.[0] ?? null)}
+              />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex items-center gap-2 border border-border px-3 py-2 text-[11px] uppercase tracking-[0.2em] hover:border-foreground hover:bg-background"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                {previewSrc ? "Replace image" : "Upload image"}
+              </button>
+              {form.imageDataUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((f) => ({ ...f, imageDataUrl: null }))
+                  }
+                  className="ml-2 text-[11px] uppercase tracking-[0.2em] text-muted-foreground hover:text-foreground"
+                >
+                  Discard new image
+                </button>
+              )}
+            </div>
+          </div>
+
+          <FormField label="Name">
+            <input
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              required
+              minLength={2}
+              className="w-full border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-foreground"
+              placeholder="e.g. Anua Heartleaf Pore Control Cleansing Oil"
+            />
+          </FormField>
+
+          <div className="grid grid-cols-2 gap-4">
+            <FormField label="Price (KES)">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={form.price}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, price: e.target.value }))
+                }
+                required
+                className="w-full border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-foreground"
+                placeholder="2500"
+              />
+            </FormField>
+            <FormField label="Stock (pcs)">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={form.pcs}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, pcs: e.target.value }))
+                }
+                required
+                className="w-full border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-foreground"
+                placeholder="10"
+              />
+            </FormField>
+          </div>
+
+          <FormField
+            label="Description"
+            hint="Shown on the product detail modal. Leave blank to use the auto-generated copy."
+          >
+            <textarea
+              value={form.description}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, description: e.target.value }))
+              }
+              rows={5}
+              className="w-full border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-foreground"
+              placeholder="What it is, who it's for, key benefits, how to use…"
+            />
+          </FormField>
+
+          {err && (
+            <div className="border border-destructive/40 bg-destructive/10 text-destructive text-xs px-3 py-2">
+              {err}
+            </div>
+          )}
+        </div>
+
+        <div className="sticky bottom-0 bg-background px-6 py-4 border-t border-border flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="px-4 py-2 text-xs uppercase tracking-[0.2em] text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 bg-foreground text-background px-5 py-2.5 text-xs uppercase tracking-[0.25em] hover:opacity-90 disabled:opacity-60"
+          >
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {mode === "edit" ? "Save changes" : "Create product"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function FormField({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block">
+      <span className="block text-[10px] uppercase tracking-[0.2em] text-muted-foreground mb-2">
+        {label}
+      </span>
+      {children}
+      {hint && (
+        <span className="block text-[11px] text-muted-foreground mt-1.5 leading-relaxed">
+          {hint}
+        </span>
+      )}
+    </label>
+  );
+}

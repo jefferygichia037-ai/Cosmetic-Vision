@@ -1,45 +1,22 @@
-import { Router, type IRouter, type Request } from "express";
-import {
-  createOrder,
-  getOrder,
-  listOrders,
-  updateOrder,
-} from "../lib/store";
+import { Router, type IRouter } from "express";
+import { createOrder, getOrder, listOrders } from "../lib/store";
 import { findZone } from "../lib/business";
-import {
-  initiateStkPush,
-  isMpesaConfigured,
-  isValidKenyanPhone,
-  normalizePhone,
-} from "../lib/mpesa";
 import { buildWhatsAppUrl } from "../lib/whatsapp";
 import { getRequestUser } from "../lib/auth";
 import { emitOrderEvent } from "../lib/events";
 
 const router: IRouter = Router();
 
-function publicBaseUrl(req: Request): string {
-  const envUrl = process.env["PUBLIC_BASE_URL"];
-  if (envUrl) return envUrl.replace(/\/+$/, "");
-  const dev = process.env["REPLIT_DEV_DOMAIN"];
-  if (dev) return `https://${dev}`;
-  const proto = (req.headers["x-forwarded-proto"] as string) || req.protocol;
-  const host = (req.headers["x-forwarded-host"] as string) || req.get("host");
-  return `${proto}://${host}`;
-}
-
 type CreateOrderBody = {
   customer?: { name?: string; phone?: string; email?: string };
   delivery?: { zoneId?: string; address?: string; notes?: string };
   items?: Array<{
-    productId?: number;
+    productId?: string | number;
     name?: string;
     price?: number;
     quantity?: number;
     image?: string;
   }>;
-  paymentMethod?: "mpesa" | "whatsapp";
-  paymentPhone?: string;
 };
 
 router.post("/orders", async (req, res) => {
@@ -71,7 +48,9 @@ router.post("/orders", async (req, res) => {
   }
 
   const items = body.items.map((it) => ({
-    productId: Number(it.productId ?? 0),
+    // Stable per-line stringified id so analytics keep working with the new
+    // string-based product catalogue.
+    productId: it.productId !== undefined ? String(it.productId) : "",
     name: String(it.name ?? "Item"),
     price: Number(it.price ?? 0),
     quantity: Math.max(1, Math.floor(Number(it.quantity ?? 1))),
@@ -85,22 +64,14 @@ router.post("/orders", async (req, res) => {
   }
 
   const subtotal = items.reduce((s, it) => s + it.price * it.quantity, 0);
-  const total = subtotal + zone.fee;
-
-  const paymentMethod: "mpesa" | "whatsapp" =
-    body.paymentMethod === "whatsapp" ? "whatsapp" : "mpesa";
-
-  const paymentPhone = body.paymentPhone || phone;
-  if (paymentMethod === "mpesa" && !isValidKenyanPhone(paymentPhone)) {
-    return res.status(400).json({
-      error:
-        "Please provide a valid Kenyan M-Pesa phone number (e.g. 0712345678).",
-    });
-  }
+  // Delivery fee is settled separately on WhatsApp with the rider, so the
+  // order total stays equal to the product subtotal.
+  const total = subtotal;
 
   const authUser = getRequestUser(req);
 
-  // ---- Persist order
+  // ---- Persist order. Payment is always confirmed via WhatsApp now —
+  // M-Pesa is paid manually using the displayed paybill.
   const order = createOrder({
     customer: {
       name,
@@ -121,42 +92,9 @@ router.post("/orders", async (req, res) => {
     items,
     subtotal,
     total,
-    paymentMethod,
-    status: paymentMethod === "mpesa" ? "awaiting_payment" : "pending",
+    paymentMethod: "whatsapp",
+    status: "pending",
   });
-
-  // ---- Trigger M-Pesa STK Push if configured
-  let stkPushSent = false;
-  let stkError: string | undefined;
-  if (paymentMethod === "mpesa" && isMpesaConfigured()) {
-    try {
-      const callbackUrl = `${publicBaseUrl(req)}/api/mpesa/callback?orderId=${order.id}`;
-      const result = await initiateStkPush({
-        phone: normalizePhone(paymentPhone),
-        amount: total,
-        accountRef: `DL${order.id.slice(-6)}`,
-        description: "Dreamline",
-        callbackUrl,
-      });
-
-      if (result.ResponseCode === "0" && result.CheckoutRequestID) {
-        updateOrder(order.id, {
-          mpesa: {
-            checkoutRequestId: result.CheckoutRequestID,
-            merchantRequestId: result.MerchantRequestID,
-          },
-        });
-        stkPushSent = true;
-      } else {
-        stkError =
-          result.errorMessage ||
-          result.ResponseDescription ||
-          "STK push failed";
-      }
-    } catch (e) {
-      stkError = e instanceof Error ? e.message : "STK push request failed";
-    }
-  }
 
   const finalOrder = getOrder(order.id)!;
   const whatsappUrl = buildWhatsAppUrl(finalOrder);
@@ -166,11 +104,6 @@ router.post("/orders", async (req, res) => {
   res.json({
     order: finalOrder,
     whatsappUrl,
-    mpesa: {
-      configured: isMpesaConfigured(),
-      stkPushSent,
-      error: stkError,
-    },
   });
 });
 

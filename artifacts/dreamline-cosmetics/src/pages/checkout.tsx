@@ -4,17 +4,17 @@ import { motion } from "framer-motion";
 import {
   ArrowLeft,
   Check,
+  Copy,
   Loader2,
   MessageCircle,
-  Phone,
   ShieldCheck,
-  Smartphone,
   Trash2,
 } from "lucide-react";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/lib/auth";
 import { BUSINESS, formatKES, whatsappLink } from "@/lib/business";
 import { api, type DeliveryZone, type ApiOrder } from "@/lib/api";
+import { resolveProductImage } from "@/lib/productImage";
 
 const DELIVERY_NOTE =
   "Delivery fee is confirmed via WhatsApp with our team after you place the order — paid separately to the rider.";
@@ -23,7 +23,6 @@ type Step = "form" | "processing" | "result";
 
 export default function CheckoutPage() {
   const [, navigate] = useLocation();
-  const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, "");
   const { items, subtotal, remove, setQuantity, clear } = useCart();
   const { user, token } = useAuth();
 
@@ -34,20 +33,11 @@ export default function CheckoutPage() {
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"mpesa" | "whatsapp">(
-    "mpesa",
-  );
-  const [paymentPhone, setPaymentPhone] = useState("");
 
   const [step, setStep] = useState<Step>("form");
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<ApiOrder | null>(null);
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
-  const [mpesaInfo, setMpesaInfo] = useState<{
-    configured: boolean;
-    stkPushSent: boolean;
-    error?: string;
-  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,7 +64,6 @@ export default function CheckoutPage() {
     setEmail((prev) => prev || user.email);
     if (user.phone) {
       setPhone((prev) => prev || user.phone!);
-      setPaymentPhone((prev) => prev || user.phone!);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
@@ -83,50 +72,10 @@ export default function CheckoutPage() {
     () => zones?.find((z) => z.id === zoneId) || null,
     [zones, zoneId],
   );
-  // Delivery fees are intentionally not added to the order total — the rider
-  // fee is communicated and settled directly via WhatsApp with the admin.
-  // The M-Pesa STK push therefore charges the product subtotal only.
+  // Delivery fee is settled directly via WhatsApp with the rider, so the
+  // displayed total stays equal to the product subtotal.
   const total = subtotal;
   const isPickup = zoneId === "pickup";
-
-  // Poll order status while waiting for M-Pesa callback
-  useEffect(() => {
-    if (
-      step !== "result" ||
-      !order ||
-      order.paymentMethod !== "mpesa" ||
-      order.status !== "awaiting_payment"
-    ) {
-      return;
-    }
-    let cancelled = false;
-    let attempts = 0;
-    const tick = async () => {
-      if (cancelled) return;
-      attempts += 1;
-      try {
-        const res = await api.getOrder(order.id);
-        if (cancelled) return;
-        setOrder(res.order);
-        setWhatsappUrl(res.whatsappUrl);
-        if (
-          res.order.status === "paid" ||
-          res.order.status === "failed" ||
-          res.order.status === "cancelled"
-        ) {
-          return;
-        }
-      } catch {
-        /* ignore */
-      }
-      if (attempts < 60) setTimeout(tick, 4000);
-    };
-    const id = setTimeout(tick, 4000);
-    return () => {
-      cancelled = true;
-      clearTimeout(id);
-    };
-  }, [step, order]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,10 +95,6 @@ export default function CheckoutPage() {
     }
     if (zoneId !== "pickup" && !address.trim()) {
       setError("Please enter your delivery address.");
-      return;
-    }
-    if (paymentMethod === "mpesa" && !paymentPhone.trim() && !phone.trim()) {
-      setError("Please enter the M-Pesa phone number to charge.");
       return;
     }
 
@@ -174,14 +119,11 @@ export default function CheckoutPage() {
             quantity: it.quantity,
             image: it.image,
           })),
-          paymentMethod,
-          paymentPhone: paymentPhone.trim() || phone.trim(),
         },
         token,
       );
       setOrder(res.order);
       setWhatsappUrl(res.whatsappUrl);
-      setMpesaInfo(res.mpesa);
       setStep("result");
       clear();
     } catch (err) {
@@ -195,7 +137,6 @@ export default function CheckoutPage() {
       <ResultView
         order={order}
         whatsappUrl={whatsappUrl}
-        mpesa={mpesaInfo}
         onBack={() => navigate("/")}
       />
     );
@@ -216,7 +157,7 @@ export default function CheckoutPage() {
           Checkout
         </h1>
         <p className="text-muted-foreground mb-12">
-          Complete your order — pay with M-Pesa or confirm via WhatsApp.
+          Pay via M-Pesa Paybill, then confirm your order on WhatsApp.
         </p>
 
         {items.length === 0 ? (
@@ -327,46 +268,7 @@ export default function CheckoutPage() {
               </Section>
 
               <Section title="Payment">
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <PaymentChoice
-                      active={paymentMethod === "mpesa"}
-                      onClick={() => setPaymentMethod("mpesa")}
-                      icon={<Smartphone className="w-5 h-5" />}
-                      title="M-Pesa STK Push"
-                      subtitle={`Paybill ${BUSINESS.paybill} · Acc ${BUSINESS.accountNumber}`}
-                    />
-                    <PaymentChoice
-                      active={paymentMethod === "whatsapp"}
-                      onClick={() => setPaymentMethod("whatsapp")}
-                      icon={<MessageCircle className="w-5 h-5" />}
-                      title="Confirm via WhatsApp"
-                      subtitle="We'll send instructions on chat"
-                    />
-                  </div>
-
-                  {paymentMethod === "mpesa" && (
-                    <Field label="M-Pesa phone (for the prompt)">
-                      <input
-                        value={paymentPhone}
-                        onChange={(e) => setPaymentPhone(e.target.value)}
-                        className={inputClass}
-                        placeholder="0712 345 678 (defaults to contact phone)"
-                      />
-                      <p className="text-xs text-muted-foreground mt-2">
-                        You'll receive an M-Pesa popup to confirm payment of{" "}
-                        <strong>{formatKES(total)}</strong>.
-                      </p>
-                    </Field>
-                  )}
-
-                  {paymentMethod === "whatsapp" && (
-                    <p className="text-xs text-muted-foreground">
-                      We'll open WhatsApp with your full order details prefilled
-                      so you can send and finalise payment with our team.
-                    </p>
-                  )}
-                </div>
+                <PaybillCard total={total} />
               </Section>
 
               {error && (
@@ -390,7 +292,7 @@ export default function CheckoutPage() {
                     <div key={it.productId} className="flex gap-4 py-4">
                       <div className="w-16 h-20 bg-background flex-shrink-0">
                         <img
-                          src={`${baseUrl}/${it.image}`}
+                          src={resolveProductImage(it.image)}
                           alt={it.name}
                           className="w-full h-full object-contain p-2"
                         />
@@ -460,10 +362,8 @@ export default function CheckoutPage() {
                     {step === "processing" ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        Processing…
+                        Placing order…
                       </>
-                    ) : paymentMethod === "mpesa" ? (
-                      <>Pay {formatKES(total)}</>
                     ) : (
                       <>Place order via WhatsApp</>
                     )}
@@ -530,82 +430,91 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PaymentChoice({
-  active,
-  onClick,
-  icon,
-  title,
-  subtitle,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  title: string;
-  subtitle: string;
-}) {
+function PaybillCard({ total }: { total: number }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`text-left p-4 border transition-all ${
-        active
-          ? "border-foreground bg-muted/40"
-          : "border-border hover:border-foreground/60"
-      }`}
-    >
-      <div className="flex items-start gap-3">
-        <div
-          className={`w-10 h-10 flex items-center justify-center flex-shrink-0 ${active ? "text-primary" : "text-foreground"}`}
-        >
-          {icon}
-        </div>
-        <div className="flex-1">
-          <p className="text-sm font-medium text-foreground">{title}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
-        </div>
-        <div
-          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-            active ? "border-primary bg-primary" : "border-border"
-          }`}
-        >
-          {active && <Check className="w-3 h-3 text-primary-foreground" />}
-        </div>
+    <div className="border border-border bg-muted/30">
+      <div className="px-5 py-4 border-b border-border">
+        <p className="text-[10px] uppercase tracking-[0.3em] text-primary mb-1">
+          Pay by M-Pesa Paybill
+        </p>
+        <p className="text-sm text-foreground">
+          Send {" "}
+          <span className="font-semibold text-primary">{formatKES(total)}</span>
+          {" "} using the details below, then place your order so we can confirm
+          on WhatsApp.
+        </p>
       </div>
-    </button>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border">
+        <CopyRow label="Paybill (Business no.)" value={BUSINESS.paybill} />
+        <CopyRow label="Account number" value={BUSINESS.accountNumber} />
+      </div>
+      <ol className="px-5 py-4 text-xs text-muted-foreground leading-relaxed list-decimal list-inside space-y-1">
+        <li>On M-Pesa, choose Lipa Na M-Pesa → Pay Bill.</li>
+        <li>
+          Enter Business no. <strong>{BUSINESS.paybill}</strong> and Account{" "}
+          <strong>{BUSINESS.accountNumber}</strong>.
+        </li>
+        <li>
+          Pay <strong>{formatKES(total)}</strong> and approve with your M-Pesa PIN.
+        </li>
+        <li>
+          Click "Place order via WhatsApp" below — we'll receive the confirmation
+          along with your M-Pesa receipt.
+        </li>
+      </ol>
+    </div>
+  );
+}
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="bg-muted/30 px-5 py-3 flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+          {label}
+        </p>
+        <p className="text-base font-medium text-foreground tabular-nums truncate">
+          {value}
+        </p>
+      </div>
+      <button
+        type="button"
+        aria-label={`Copy ${label}`}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          } catch {
+            // ignore
+          }
+        }}
+        className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-2.5 py-1.5 border border-border hover:border-foreground hover:bg-background transition-colors"
+      >
+        {copied ? (
+          <>
+            <Check className="w-3 h-3" /> Copied
+          </>
+        ) : (
+          <>
+            <Copy className="w-3 h-3" /> Copy
+          </>
+        )}
+      </button>
+    </div>
   );
 }
 
 function ResultView({
   order,
   whatsappUrl,
-  mpesa,
   onBack,
 }: {
   order: ApiOrder;
   whatsappUrl: string | null;
-  mpesa: { configured: boolean; stkPushSent: boolean; error?: string } | null;
   onBack: () => void;
 }) {
-  const isPaid = order.status === "paid";
-  const isAwaiting = order.status === "awaiting_payment";
-  const isFailed = order.status === "failed";
-
-  const headline = isPaid
-    ? "Payment received"
-    : order.paymentMethod === "mpesa" && mpesa?.stkPushSent
-      ? "Check your phone"
-      : order.paymentMethod === "mpesa" && !mpesa?.configured
-        ? "Order received"
-        : "Order received";
-
-  const subtext = isPaid
-    ? "Thank you — your order is confirmed."
-    : isAwaiting && mpesa?.stkPushSent
-      ? "We've sent an M-Pesa STK push to your phone. Enter your PIN to complete payment."
-      : isFailed
-        ? "Payment was not completed. You can retry below or confirm your order via WhatsApp."
-        : "Send us the WhatsApp confirmation below so we can finalise your order.";
-
   return (
     <div className="min-h-screen bg-background pt-24 pb-20 px-6">
       <div className="max-w-2xl mx-auto">
@@ -615,27 +524,16 @@ function ResultView({
           transition={{ duration: 0.5 }}
           className="text-center mb-10"
         >
-          <div
-            className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-6 ${
-              isPaid
-                ? "bg-primary text-primary-foreground"
-                : isFailed
-                  ? "bg-destructive/15 text-destructive"
-                  : "bg-muted text-foreground"
-            }`}
-          >
-            {isPaid ? (
-              <Check className="w-7 h-7" strokeWidth={2.5} />
-            ) : isFailed ? (
-              <Phone className="w-7 h-7" />
-            ) : (
-              <Smartphone className="w-7 h-7" />
-            )}
+          <div className="mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-6 bg-primary text-primary-foreground">
+            <Check className="w-7 h-7" strokeWidth={2.5} />
           </div>
           <h1 className="font-serif text-4xl md:text-5xl text-foreground mb-3">
-            {headline}
+            Order received
           </h1>
-          <p className="text-muted-foreground">{subtext}</p>
+          <p className="text-muted-foreground">
+            Send the WhatsApp confirmation below — share your M-Pesa receipt
+            and we'll finalise your order.
+          </p>
         </motion.div>
 
         <div className="border border-border bg-muted/20">
@@ -670,9 +568,7 @@ function ResultView({
             <Row
               label={`Delivery (${order.delivery.zoneName.split(" (")[0]})`}
               value={
-                order.delivery.fee === 0
-                  ? "Free"
-                  : formatKES(order.delivery.fee)
+                order.delivery.fee === 0 ? "Via WhatsApp" : formatKES(order.delivery.fee)
               }
             />
             <div className="pt-2 border-t border-border flex justify-between items-baseline">
@@ -685,16 +581,17 @@ function ResultView({
             </div>
           </div>
 
-          {order.mpesa?.receiptNumber && (
-            <div className="px-6 py-4 border-t border-border text-sm">
-              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground mb-1">
-                M-Pesa Receipt
-              </p>
-              <p className="text-foreground font-medium">
-                {order.mpesa.receiptNumber}
-              </p>
-            </div>
-          )}
+          <div className="px-6 py-5 border-t border-border bg-muted/10">
+            <p className="text-[10px] uppercase tracking-[0.25em] text-primary mb-2">
+              Pay by M-Pesa Paybill
+            </p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Use Paybill <strong className="text-foreground">{BUSINESS.paybill}</strong>,
+              account <strong className="text-foreground">{BUSINESS.accountNumber}</strong>,
+              amount <strong className="text-foreground">{formatKES(order.total)}</strong>.
+              Then share your M-Pesa receipt on WhatsApp below.
+            </p>
+          </div>
 
           <div className="px-6 py-5 border-t border-border space-y-3">
             {whatsappUrl && (
@@ -706,23 +603,6 @@ function ResultView({
               >
                 Send WhatsApp Confirmation
               </a>
-            )}
-
-            {order.paymentMethod === "mpesa" &&
-              !mpesa?.configured &&
-              !isPaid && (
-                <div className="border border-border p-4 text-xs text-muted-foreground">
-                  M-Pesa STK push isn't fully configured yet. Pay manually using
-                  Paybill <strong>{BUSINESS.paybill}</strong>, account{" "}
-                  <strong>{BUSINESS.accountNumber}</strong>, then send the
-                  WhatsApp confirmation above.
-                </div>
-              )}
-
-            {mpesa?.error && (
-              <div className="border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive">
-                M-Pesa STK push could not be sent: {mpesa.error}
-              </div>
             )}
 
             <button

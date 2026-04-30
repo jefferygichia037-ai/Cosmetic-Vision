@@ -42,20 +42,26 @@ Path: `artifacts/dreamline-cosmetics` (react-vite, served at `/`).
 - `GET  /api/healthz`
 - `GET  /api/business` — business + delivery zones + mpesa config status
 - `GET  /api/delivery-zones`
-- `POST /api/orders` — creates order, returns whatsappUrl, triggers M-Pesa STK push if configured
-- `GET  /api/orders/:id` — order status (frontend polls while awaiting payment)
-- `POST /api/mpesa/callback` — Safaricom Daraja callback receiver
+- `POST /api/orders` — creates order, returns whatsappUrl. Always `paymentMethod: "whatsapp"`, `status: "pending"`. Delivery is settled separately on WhatsApp (all zone fees are 0).
+- `GET  /api/orders/:id` — order status
+- `GET  /api/products` — public product list
+- `GET  /api/products/:id` — public product detail
+- `POST /api/products` (admin) — create product (name/price/pcs/description/imageDataUrl)
+- `PATCH /api/products/:id` (admin) — partial update
+- `DELETE /api/products/:id` (admin) — delete
+- Static `/api/uploads/products/*` serves admin-uploaded images.
 
-Order/payment data is in-memory (`artifacts/api-server/src/lib/store.ts`). Business config + delivery zones in `artifacts/api-server/src/lib/business.ts`. M-Pesa Daraja helper in `artifacts/api-server/src/lib/mpesa.ts`.
+Order data is in-memory (`artifacts/api-server/src/lib/store.ts`). Products are persisted to `artifacts/api-server/data/products.json` (seeded from `src/lib/seed-products.json` on first run); image uploads are written to `data/uploads/products/` and served back via the static mount above (max 5 MB, png/jpeg/webp/gif). Business config + delivery zones in `artifacts/api-server/src/lib/business.ts`.
 
-## M-Pesa configuration
+## Payment flow (Apr 2026 update)
 
-Optional secrets — without them, orders still save and WhatsApp confirmation works; STK push is skipped:
+M-Pesa STK push has been **removed** from the storefront. Customers pay via M-Pesa Paybill manually (`paybill 400200`, account `1139754`) and confirm by WhatsApp. The `routes/mpesa.ts` file is left in place but is intentionally **not mounted** in `routes/index.ts` so there is no callback path that can spoof order status.
 
-- `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_PASSKEY` — Safaricom Daraja credentials
-- `MPESA_SHORTCODE` (default `400200`), `MPESA_ACCOUNT_NUMBER` (default `1139754`)
-- `MPESA_ENV` — set to `production` for live API, otherwise sandbox
-- `PUBLIC_BASE_URL` — overrides callback URL host (defaults to `REPLIT_DEV_DOMAIN`)
+## Products & Admin CRUD (Apr 2026)
+
+- Storefront grid (`FeaturedProducts.tsx`) and `ProductModal` now load from `/api/products`. `ApiProduct.id` is a string (`p_NNNN`); cart and wishlist were updated accordingly. The wishlist storage key was bumped to `dreamline-wishlist-v2` with a one-time migration that converts old numeric ids to `p_0001` style strings.
+- `ProductsAdmin` component (`src/components/ProductsAdmin.tsx`) is rendered inside `/admin` and lets admins list/search/create/edit/delete products with image upload (FileReader → base64 → POST). Description is a freeform textarea shown verbatim in the product modal when present, otherwise the modal falls back to the auto-generated copy from `productDetails.ts`.
+- Image URL resolution is centralised in `src/lib/productImage.ts` (`resolveProductImage`) and used by every component that renders a product image (cart drawer, wishlist drawer, featured grid, modal, checkout, admin table).
 
 ## Auth, account, and live ops (Apr 2026)
 

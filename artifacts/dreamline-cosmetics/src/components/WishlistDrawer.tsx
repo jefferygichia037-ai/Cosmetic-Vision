@@ -4,11 +4,11 @@ import { X, Heart, ShoppingBag, Trash2 } from "lucide-react";
 import { useWishlist } from "@/lib/wishlist";
 import { useCart } from "@/lib/cart";
 import { formatKES } from "@/lib/business";
+import { resolveProductImage } from "@/lib/productImage";
 
 export function WishlistDrawer() {
   const { items, isOpen, close, remove, count, clear } = useWishlist();
   const { add, open: openCart } = useCart();
-  const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, "");
 
   useEffect(() => {
     if (isOpen) document.body.style.overflow = "hidden";
@@ -18,7 +18,7 @@ export function WishlistDrawer() {
     };
   }, [isOpen]);
 
-  const moveToBag = (productId: number) => {
+  const moveToBag = (productId: string) => {
     const item = items.find((i) => i.productId === productId);
     if (!item) return;
     add({
@@ -109,7 +109,7 @@ export function WishlistDrawer() {
                       <div className="w-20 h-24 flex-shrink-0 bg-muted/60 overflow-hidden">
                         {item.image && (
                           <img
-                            src={`${baseUrl}/${item.image}`}
+                            src={resolveProductImage(item.image)}
                             alt={item.name}
                             className="w-full h-full object-contain p-2"
                           />

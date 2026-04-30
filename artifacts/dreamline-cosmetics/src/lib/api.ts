@@ -41,11 +41,31 @@ export type DeliveryZone = {
 };
 
 export type ApiOrderItem = {
-  productId: number;
+  productId: string;
   name: string;
   price: number;
   quantity: number;
   image?: string;
+};
+
+export type ApiProduct = {
+  id: string;
+  name: string;
+  price: number;
+  pcs: number;
+  description?: string;
+  image: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type ProductInput = {
+  name: string;
+  price: number;
+  pcs: number;
+  description?: string;
+  image?: string;
+  imageDataUrl?: string;
 };
 
 export type ApiOrder = {
@@ -82,7 +102,6 @@ export type ApiOrder = {
 export type CreateOrderResponse = {
   order: ApiOrder;
   whatsappUrl: string;
-  mpesa: { configured: boolean; stkPushSent: boolean; error?: string };
 };
 
 export type GetOrderResponse = { order: ApiOrder; whatsappUrl: string };
@@ -167,8 +186,6 @@ export const api = {
       customer: { name: string; phone: string; email?: string };
       delivery: { zoneId: string; address: string; notes?: string };
       items: ApiOrderItem[];
-      paymentMethod: "mpesa" | "whatsapp";
-      paymentPhone?: string;
     },
     token?: string | null,
   ) =>
@@ -196,4 +213,29 @@ export const api = {
     request<{ user: AuthUser }>("/auth/me", { headers: bearer(token) }),
   myOrders: (token: string) =>
     request<{ orders: ApiOrder[] }>("/auth/orders", { headers: bearer(token) }),
+  // Products
+  listProducts: () => request<{ products: ApiProduct[] }>("/products"),
+  getProduct: (id: string) =>
+    request<{ product: ApiProduct }>(`/products/${id}`),
+  createProduct: (input: ProductInput, token: string | null) =>
+    request<{ product: ApiProduct }>("/products", {
+      method: "POST",
+      json: input,
+      headers: bearer(token),
+    }),
+  updateProduct: (
+    id: string,
+    input: Partial<ProductInput>,
+    token: string | null,
+  ) =>
+    request<{ product: ApiProduct }>(`/products/${id}`, {
+      method: "PATCH",
+      json: input,
+      headers: bearer(token),
+    }),
+  deleteProduct: (id: string, token: string | null) =>
+    request<{ ok: true }>(`/products/${id}`, {
+      method: "DELETE",
+      headers: bearer(token),
+    }),
 };
