@@ -2,11 +2,11 @@
   {
     "id": "p_0001",
     "name": "Body Peeling Pad",
-    "price": 3000,
+    "price": 1500,
     "pcs": 6,
-    "image": "/products/product_1.png",
+    "image": "/api/uploads/products/p_0001_1777581005222.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777581024514
   },
   {
     "id": "p_0002",

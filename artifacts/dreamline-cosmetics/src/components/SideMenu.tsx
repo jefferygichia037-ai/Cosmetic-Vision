@@ -155,7 +155,7 @@ export function SideMenu({ open, onClose }: Props) {
                 <Link
                   href={user?.isAdmin ? "/admin" : "/login?redirect=/admin"}
                   onClick={onClose}
-                  className="inline-flex items-center gap-2 text-sm text-black/60 hover:text-black pt-2"
+                  className="inline-flex items-center gap-2 text-sm text-black/60 hover:text-black pt-2 bg-[transparent] opacity-[0]"
                 >
                   <Lock className="w-4 h-4" /> Admin
                 </Link>
