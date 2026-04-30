@@ -12,6 +12,8 @@ import { adminGuard } from "../lib/admin-guard";
 
 const router: IRouter = Router();
 
+const MAX_IMAGES_PER_PRODUCT = 8;
+
 // Public: list all products
 router.get("/products", (_req, res) => {
   res.json({ products: listProducts() });
@@ -19,12 +21,73 @@ router.get("/products", (_req, res) => {
 
 // Public: get one product by id
 router.get("/products/:id", (req, res) => {
-  const product = getProduct(req.params.id);
+  const product = getProduct(String(req.params.id));
   if (!product) return res.status(404).json({ error: "Product not found" });
   res.json({ product });
 });
 
-type CreateBody = Partial<ProductInput> & { imageDataUrl?: string };
+// Admin: upload a single image (returns the public URL).
+// Lets the multi-image admin UI upload files one-by-one and then save the
+// product with a final `images` array of URLs in a single request.
+router.post("/products/upload", adminGuard, (req, res) => {
+  const body = (req.body || {}) as { dataUrl?: unknown };
+  const dataUrl = typeof body.dataUrl === "string" ? body.dataUrl : "";
+  if (!dataUrl) return res.status(400).json({ error: "dataUrl is required" });
+  try {
+    const saved = saveImageFromDataUrl(dataUrl);
+    res.status(201).json({ url: saved.url, filename: saved.filename });
+  } catch (e) {
+    res
+      .status(400)
+      .json({ error: e instanceof Error ? e.message : "Image upload failed" });
+  }
+});
+
+type CreateBody = Partial<ProductInput> & {
+  imageDataUrl?: string;
+  imageDataUrls?: string[];
+};
+
+function collectImages(body: CreateBody): {
+  images?: string[];
+  error?: string;
+} {
+  const out: string[] = [];
+
+  if (Array.isArray(body.images)) {
+    for (const u of body.images) {
+      if (typeof u !== "string") continue;
+      const v = u.trim();
+      if (v && !out.includes(v)) out.push(v);
+    }
+  } else if (typeof body.image === "string" && body.image.trim()) {
+    out.push(body.image.trim());
+  }
+
+  // Inline base64 uploads (legacy single + new multi).
+  const inline: string[] = [];
+  if (typeof body.imageDataUrl === "string" && body.imageDataUrl) {
+    inline.push(body.imageDataUrl);
+  }
+  if (Array.isArray(body.imageDataUrls)) {
+    for (const u of body.imageDataUrls) {
+      if (typeof u === "string" && u) inline.push(u);
+    }
+  }
+  for (const dataUrl of inline) {
+    try {
+      const saved = saveImageFromDataUrl(dataUrl);
+      if (!out.includes(saved.url)) out.push(saved.url);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "Image upload failed" };
+    }
+  }
+
+  if (out.length > MAX_IMAGES_PER_PRODUCT) {
+    return { error: `A product can have at most ${MAX_IMAGES_PER_PRODUCT} images.` };
+  }
+  return { images: out };
+}
 
 // Admin: create product
 router.post("/products", adminGuard, (req, res) => {
@@ -42,24 +105,16 @@ router.post("/products", adminGuard, (req, res) => {
     return res.status(400).json({ error: "Stock (pcs) must be a non-negative number" });
   }
 
-  let image = body.image?.trim() || undefined;
-  if (body.imageDataUrl) {
-    try {
-      const saved = saveImageFromDataUrl(body.imageDataUrl);
-      image = saved.url;
-    } catch (e) {
-      return res
-        .status(400)
-        .json({ error: e instanceof Error ? e.message : "Image upload failed" });
-    }
-  }
+  const imgRes = collectImages(body);
+  if (imgRes.error) return res.status(400).json({ error: imgRes.error });
+  const images = imgRes.images ?? [];
 
   const product = createProduct({
     name,
     price,
     pcs,
     description: body.description?.trim() || undefined,
-    ...(image ? { image } : {}),
+    ...(images.length > 0 ? { images } : {}),
   });
   res.status(201).json({ product });
 });
@@ -97,18 +152,17 @@ router.patch("/products/:id", adminGuard, (req, res) => {
     patch.description = String(body.description);
   }
 
-  if (body.imageDataUrl) {
-    try {
-      const saved = saveImageFromDataUrl(body.imageDataUrl, existing.id);
-      patch.image = saved.url;
-    } catch (e) {
-      return res
-        .status(400)
-        .json({ error: e instanceof Error ? e.message : "Image upload failed" });
+  const hasAnyImageField =
+    body.images !== undefined ||
+    body.image !== undefined ||
+    body.imageDataUrl !== undefined ||
+    body.imageDataUrls !== undefined;
+  if (hasAnyImageField) {
+    const imgRes = collectImages(body);
+    if (imgRes.error) return res.status(400).json({ error: imgRes.error });
+    if (imgRes.images && imgRes.images.length > 0) {
+      patch.images = imgRes.images;
     }
-  } else if (body.image !== undefined) {
-    const img = String(body.image).trim();
-    if (img) patch.image = img;
   }
 
   const product = updateProduct(id, patch);

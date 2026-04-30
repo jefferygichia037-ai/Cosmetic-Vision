@@ -55,6 +55,7 @@ export type ApiProduct = {
   pcs: number;
   description?: string;
   image: string;
+  images: string[];
   createdAt: number;
   updatedAt: number;
 };
@@ -65,7 +66,9 @@ export type ProductInput = {
   pcs: number;
   description?: string;
   image?: string;
+  images?: string[];
   imageDataUrl?: string;
+  imageDataUrls?: string[];
 };
 
 export type ApiOrder = {
@@ -236,6 +239,12 @@ export const api = {
   deleteProduct: (id: string, token: string | null) =>
     request<{ ok: true }>(`/products/${id}`, {
       method: "DELETE",
+      headers: bearer(token),
+    }),
+  uploadProductImage: (dataUrl: string, token: string | null) =>
+    request<{ url: string; filename: string }>("/products/upload", {
+      method: "POST",
+      json: { dataUrl },
       headers: bearer(token),
     }),
 };

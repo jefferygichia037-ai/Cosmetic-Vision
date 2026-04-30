@@ -9,7 +9,10 @@ export type Product = {
   price: number;
   pcs: number;
   description?: string;
-  image: string; // public URL e.g. "/products/product_1.png" or "/api/uploads/products/<id>.png"
+  // Cover image (always equals images[0]). Kept for backward compatibility.
+  image: string;
+  // Full ordered list of image URLs. Always contains at least one entry.
+  images: string[];
   createdAt: number;
   updatedAt: number;
 };
@@ -39,16 +42,32 @@ function defaultImageForIndex(i: number): string {
 function seedFromBundled(): Product[] {
   const now = Date.now();
   const seed = seedJson as SeedProduct[];
-  return seed.map((p, i) => ({
-    id: `p_${(i + 1).toString().padStart(4, "0")}`,
-    name: p.name,
-    price: Number(p.price) || 0,
-    pcs: Number(p.pcs) || 0,
-    description: undefined,
-    image: p.imageOverride ?? defaultImageForIndex(i),
-    createdAt: now,
-    updatedAt: now,
-  }));
+  return seed.map((p, i) => {
+    const cover = p.imageOverride ?? defaultImageForIndex(i);
+    return {
+      id: `p_${(i + 1).toString().padStart(4, "0")}`,
+      name: p.name,
+      price: Number(p.price) || 0,
+      pcs: Number(p.pcs) || 0,
+      description: undefined,
+      image: cover,
+      images: [cover],
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
+}
+
+// Ensure every persisted product has a non-empty `images` array. Older
+// records were saved before multi-image support and only have `image`.
+function normalizeStored(list: Product[]): Product[] {
+  return list.map((p) => {
+    const imgs = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+    if (imgs.length === 0 && p.image) {
+      return { ...p, images: [p.image] };
+    }
+    return { ...p, images: imgs, image: imgs[0] ?? p.image };
+  });
 }
 
 let products: Product[] | null = null;
@@ -61,7 +80,13 @@ function load(): Product[] {
       const raw = fs.readFileSync(PRODUCTS_FILE, "utf8");
       const parsed = JSON.parse(raw) as Product[];
       if (Array.isArray(parsed)) {
-        products = parsed;
+        const normalized = normalizeStored(parsed);
+        // Only re-write the file if normalization actually changed something
+        // (cheap structural check via JSON length).
+        const changed =
+          JSON.stringify(parsed) !== JSON.stringify(normalized);
+        products = normalized;
+        if (changed) persist();
         return products;
       }
     }
@@ -95,19 +120,69 @@ export type ProductInput = {
   price: number;
   pcs: number;
   description?: string;
+  // Either pass `images` (preferred, full ordered list) or `image` (legacy single).
+  images?: string[];
   image?: string;
 };
+
+const MAX_IMAGES_PER_PRODUCT = 8;
+
+function sanitizeImages(
+  imagesRaw: string[] | undefined,
+  imageRaw: string | undefined,
+): string[] {
+  const list: string[] = [];
+  if (Array.isArray(imagesRaw)) {
+    for (const it of imagesRaw) {
+      if (typeof it !== "string") continue;
+      const v = it.trim();
+      if (v && !list.includes(v)) list.push(v);
+    }
+  }
+  if (list.length === 0 && imageRaw) {
+    const v = imageRaw.trim();
+    if (v) list.push(v);
+  }
+  return list.slice(0, MAX_IMAGES_PER_PRODUCT);
+}
+
+// Best-effort delete of uploaded files, but only if no other product still
+// references that URL. This guards against accidental data loss when two
+// products happen to point at the same uploaded asset.
+function removeUploadedFiles(urls: string[], excludeId?: string): void {
+  if (urls.length === 0) return;
+  const stillReferenced = new Set<string>();
+  for (const p of load()) {
+    if (excludeId && p.id === excludeId) continue;
+    for (const u of p.images) stillReferenced.add(u);
+  }
+  for (const url of urls) {
+    if (!url.startsWith(UPLOADS_URL_PREFIX + "/")) continue;
+    if (stillReferenced.has(url)) continue;
+    const filename = url.slice(UPLOADS_URL_PREFIX.length + 1);
+    const fp = path.join(UPLOADS_DIR, filename);
+    try {
+      if (fs.existsSync(fp)) fs.unlinkSync(fp);
+    } catch {
+      // best-effort
+    }
+  }
+}
 
 export function createProduct(input: ProductInput): Product {
   const list = load();
   const now = Date.now();
+  const images = sanitizeImages(input.images, input.image);
+  const finalImages =
+    images.length > 0 ? images : [defaultImageForIndex(list.length)];
   const product: Product = {
     id: newId(),
     name: input.name.trim(),
     price: Math.max(0, Number(input.price) || 0),
     pcs: Math.max(0, Math.floor(Number(input.pcs) || 0)),
     description: input.description?.trim() || undefined,
-    image: input.image?.trim() || defaultImageForIndex(list.length),
+    image: finalImages[0]!,
+    images: finalImages,
     createdAt: now,
     updatedAt: now,
   };
@@ -124,6 +199,24 @@ export function updateProduct(
   const idx = list.findIndex((p) => p.id === id);
   if (idx === -1) return undefined;
   const current = list[idx]!;
+
+  let nextImages = current.images;
+  let removedImages: string[] = [];
+  if (patch.images !== undefined) {
+    const sanitized = sanitizeImages(patch.images, undefined);
+    if (sanitized.length > 0) {
+      nextImages = sanitized;
+      removedImages = current.images.filter((u) => !sanitized.includes(u));
+    }
+  } else if (patch.image !== undefined) {
+    const v = patch.image.trim();
+    if (v) {
+      // Legacy single-image update: replace cover, drop the rest.
+      nextImages = [v];
+      removedImages = current.images.filter((u) => u !== v);
+    }
+  }
+
   const next: Product = {
     ...current,
     ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
@@ -136,13 +229,13 @@ export function updateProduct(
     ...(patch.description !== undefined
       ? { description: patch.description.trim() || undefined }
       : {}),
-    ...(patch.image !== undefined && patch.image.trim()
-      ? { image: patch.image.trim() }
-      : {}),
+    image: nextImages[0]!,
+    images: nextImages,
     updatedAt: Date.now(),
   };
   list[idx] = next;
   persist();
+  if (removedImages.length > 0) removeUploadedFiles(removedImages, id);
   return next;
 }
 
@@ -150,19 +243,10 @@ export function deleteProduct(id: string): boolean {
   const list = load();
   const idx = list.findIndex((p) => p.id === id);
   if (idx === -1) return false;
-  // Best-effort delete of any uploaded image owned by this product
   const removed = list[idx]!;
-  if (removed.image.startsWith(UPLOADS_URL_PREFIX + "/")) {
-    const filename = removed.image.slice(UPLOADS_URL_PREFIX.length + 1);
-    const fp = path.join(UPLOADS_DIR, filename);
-    try {
-      if (fs.existsSync(fp)) fs.unlinkSync(fp);
-    } catch {
-      // ignore
-    }
-  }
   list.splice(idx, 1);
   persist();
+  removeUploadedFiles(removed.images, id);
   return true;
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Edit3,
   ImagePlus,
   Loader2,
@@ -8,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
@@ -44,8 +47,7 @@ type FormState = {
   price: string;
   pcs: string;
   description: string;
-  image: string;
-  imageDataUrl: string | null;
+  images: string[]; // ordered list of public URLs (cover = images[0])
 };
 
 const EMPTY_FORM: FormState = {
@@ -53,9 +55,10 @@ const EMPTY_FORM: FormState = {
   price: "",
   pcs: "",
   description: "",
-  image: "",
-  imageDataUrl: null,
+  images: [],
 };
+
+const MAX_IMAGES = 8;
 
 export function ProductsAdmin({ token }: Props) {
   const [products, setProducts] = useState<ApiProduct[] | null>(null);
@@ -326,33 +329,93 @@ function ProductEditor({
           price: String(initial.price),
           pcs: String(initial.pcs),
           description: initial.description ?? "",
-          image: initial.image,
-          imageDataUrl: null,
+          images:
+            initial.images && initial.images.length > 0
+              ? [...initial.images]
+              : initial.image
+                ? [initial.image]
+                : [],
         }
       : EMPTY_FORM,
   );
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const previewSrc = form.imageDataUrl
-    ? form.imageDataUrl
-    : form.image
-      ? resolveProductImage(form.image)
-      : null;
 
-  async function pickImage(file: File | null) {
-    if (!file) return;
-    if (file.size > MAX_IMAGE_BYTES) {
-      setErr("Image must be 5 MB or smaller.");
+  // Re-hydrate the form if the editor target changes while still mounted.
+  useEffect(() => {
+    if (!initial) {
+      setForm(EMPTY_FORM);
       return;
     }
-    try {
-      const dataUrl = await fileToDataUrl(file);
-      setForm((f) => ({ ...f, imageDataUrl: dataUrl }));
-      setErr(null);
-    } catch {
-      setErr("Could not read that image.");
+    setForm({
+      name: initial.name,
+      price: String(initial.price),
+      pcs: String(initial.pcs),
+      description: initial.description ?? "",
+      images:
+        initial.images && initial.images.length > 0
+          ? [...initial.images]
+          : initial.image
+            ? [initial.image]
+            : [],
+    });
+  }, [initial?.id, initial]);
+
+  async function pickImages(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const remaining = MAX_IMAGES - form.images.length;
+    if (remaining <= 0) {
+      setErr(`You can only have ${MAX_IMAGES} images per product.`);
+      return;
     }
+    const list = Array.from(files).slice(0, remaining);
+    setErr(null);
+    setUploading(true);
+    try {
+      const newUrls: string[] = [];
+      for (const file of list) {
+        if (file.size > MAX_IMAGE_BYTES) {
+          throw new Error(`"${file.name}" is larger than 5 MB.`);
+        }
+        const dataUrl = await fileToDataUrl(file);
+        const res = await api.uploadProductImage(dataUrl, token);
+        newUrls.push(res.url);
+      }
+      setForm((f) => ({ ...f, images: [...f.images, ...newUrls] }));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  function removeImageAt(idx: number) {
+    setForm((f) => ({ ...f, images: f.images.filter((_, i) => i !== idx) }));
+  }
+
+  function moveImage(idx: number, dir: -1 | 1) {
+    setForm((f) => {
+      const next = [...f.images];
+      const target = idx + dir;
+      if (target < 0 || target >= next.length) return f;
+      const tmp = next[idx]!;
+      next[idx] = next[target]!;
+      next[target] = tmp;
+      return { ...f, images: next };
+    });
+  }
+
+  function setCover(idx: number) {
+    setForm((f) => {
+      if (idx === 0 || idx >= f.images.length) return f;
+      const next = [...f.images];
+      const [picked] = next.splice(idx, 1);
+      next.unshift(picked!);
+      return { ...f, images: next };
+    });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -373,6 +436,10 @@ function ProductEditor({
       setErr("Stock must be a non-negative number.");
       return;
     }
+    if (uploading) {
+      setErr("Please wait for image uploads to finish.");
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -380,7 +447,7 @@ function ProductEditor({
         price,
         pcs,
         description: form.description,
-        ...(form.imageDataUrl ? { imageDataUrl: form.imageDataUrl } : {}),
+        ...(form.images.length > 0 ? { images: form.images } : {}),
       };
       const res =
         mode === "edit" && initial
@@ -425,53 +492,115 @@ function ProductEditor({
         </div>
 
         <div className="px-6 py-6 space-y-5">
-          <div className="border border-border bg-muted/20 p-4 flex gap-4">
-            <div className="w-28 h-28 bg-background border border-border flex items-center justify-center overflow-hidden flex-none">
-              {previewSrc ? (
-                <img
-                  src={previewSrc}
-                  alt=""
-                  className="w-full h-full object-contain p-2"
-                />
+          <div className="border border-border bg-muted/20 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+                  Product images
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  PNG, JPG or WebP up to 5 MB each. The first image is the
+                  cover; reorder or change the cover with the controls below.
+                  Up to {MAX_IMAGES} images.
+                </p>
+              </div>
+              <div className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground whitespace-nowrap">
+                {form.images.length}/{MAX_IMAGES}
+              </div>
+            </div>
+
+            {form.images.length > 0 && (
+              <ul className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                {form.images.map((url, idx) => (
+                  <li
+                    key={`${url}-${idx}`}
+                    className="relative border border-border bg-background"
+                  >
+                    <div className="aspect-square w-full overflow-hidden flex items-center justify-center">
+                      <img
+                        src={resolveProductImage(url)}
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    {idx === 0 && (
+                      <span className="absolute top-1 left-1 inline-flex items-center gap-1 bg-foreground text-background text-[9px] uppercase tracking-[0.2em] px-1.5 py-0.5">
+                        <Star className="w-2.5 h-2.5 fill-current" />
+                        Cover
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeImageAt(idx)}
+                      aria-label="Remove image"
+                      className="absolute top-1 right-1 w-6 h-6 inline-flex items-center justify-center bg-background/90 border border-border text-foreground hover:bg-destructive hover:text-destructive-foreground"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                    <div className="absolute inset-x-0 bottom-0 flex border-t border-border bg-background/95">
+                      <button
+                        type="button"
+                        onClick={() => moveImage(idx, -1)}
+                        disabled={idx === 0}
+                        aria-label="Move left"
+                        title="Move left"
+                        className="flex-1 inline-flex items-center justify-center py-1 text-foreground hover:bg-muted disabled:opacity-30 disabled:hover:bg-transparent"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                      </button>
+                      {idx !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setCover(idx)}
+                          aria-label="Set as cover"
+                          title="Set as cover"
+                          className="flex-1 inline-flex items-center justify-center py-1 text-foreground hover:bg-muted border-l border-border"
+                        >
+                          <Star className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => moveImage(idx, 1)}
+                        disabled={idx === form.images.length - 1}
+                        aria-label="Move right"
+                        title="Move right"
+                        className="flex-1 inline-flex items-center justify-center py-1 text-foreground hover:bg-muted border-l border-border disabled:opacity-30 disabled:hover:bg-transparent"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              className="hidden"
+              onChange={(e) => void pickImages(e.target.files)}
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading || form.images.length >= MAX_IMAGES}
+              className="inline-flex items-center gap-2 border border-border px-3 py-2 text-[11px] uppercase tracking-[0.2em] hover:border-foreground hover:bg-background disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {uploading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Uploading…
+                </>
               ) : (
-                <ImagePlus className="w-6 h-6 text-muted-foreground" />
+                <>
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  {form.images.length === 0 ? "Add images" : "Add more images"}
+                </>
               )}
-            </div>
-            <div className="flex-1">
-              <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-2">
-                Product image
-              </p>
-              <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
-                PNG, JPG or WebP up to 5 MB. Square images look best on the
-                grid.
-              </p>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                className="hidden"
-                onChange={(e) => void pickImage(e.target.files?.[0] ?? null)}
-              />
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-2 border border-border px-3 py-2 text-[11px] uppercase tracking-[0.2em] hover:border-foreground hover:bg-background"
-              >
-                <ImagePlus className="w-3.5 h-3.5" />
-                {previewSrc ? "Replace image" : "Upload image"}
-              </button>
-              {form.imageDataUrl && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setForm((f) => ({ ...f, imageDataUrl: null }))
-                  }
-                  className="ml-2 text-[11px] uppercase tracking-[0.2em] text-muted-foreground hover:text-foreground"
-                >
-                  Discard new image
-                </button>
-              )}
-            </div>
+            </button>
           </div>
 
           <FormField label="Name">

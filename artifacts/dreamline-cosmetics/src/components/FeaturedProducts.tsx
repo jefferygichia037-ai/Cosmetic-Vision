@@ -112,7 +112,10 @@ export function FeaturedProducts() {
       pcs: p.pcs,
       rating: ratingFor(p.id),
       reviewCount: reviewCountFor(p.id),
-      images: [resolveProductImage(p.image)],
+      images:
+        p.images && p.images.length > 0
+          ? p.images.map((u) => resolveProductImage(u))
+          : [resolveProductImage(p.image)],
       description: p.description,
     });
   };

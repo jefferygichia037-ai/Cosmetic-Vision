@@ -18,6 +18,7 @@ import {
   categoryLabel,
   consultationWhatsAppMessage,
 } from "@/lib/productDetails";
+import { ImageLightbox } from "./ImageLightbox";
 
 export type ModalProduct = {
   productId: string;
@@ -43,17 +44,22 @@ export function ProductModal({ product, onClose }: Props) {
   const [imgIndex, setImgIndex] = useState(0);
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     if (!product) return;
     setImgIndex(0);
     setQty(1);
     setAdded(false);
+    setLightboxOpen(false);
   }, [product?.productId, product]);
 
   useEffect(() => {
     if (!product) return;
     const onKey = (e: KeyboardEvent) => {
+      // When the lightbox is open it handles its own keys (capture phase) and
+      // stops propagation, so this guard is just a safety net.
+      if (lightboxOpen) return;
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowRight") nextImg();
       if (e.key === "ArrowLeft") prevImg();
@@ -65,7 +71,12 @@ export function ProductModal({ product, onClose }: Props) {
       document.body.style.overflow = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [product]);
+  }, [product, lightboxOpen]);
+
+  function openLightboxAt(i: number) {
+    setImgIndex(i);
+    setLightboxOpen(true);
+  }
 
   if (!product) return null;
 
@@ -97,6 +108,7 @@ export function ProductModal({ product, onClose }: Props) {
   }
 
   return (
+    <>
     <AnimatePresence>
       <motion.div
         key="backdrop"
@@ -129,35 +141,40 @@ export function ProductModal({ product, onClose }: Props) {
           </button>
 
           <div className="relative bg-muted/40 flex flex-col">
-            <div className="relative aspect-square md:aspect-auto md:h-full bg-muted/40 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => openLightboxAt(imgIndex)}
+              aria-label="View image fullscreen"
+              className="relative aspect-square md:aspect-auto md:h-full bg-muted/40 overflow-hidden group cursor-zoom-in"
+            >
               <img
                 key={heroImage}
                 src={heroImage}
                 alt={product.name}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
               />
+            </button>
 
-              {product.images.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={prevImg}
-                    aria-label="Previous image"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-black flex items-center justify-center shadow"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={nextImg}
-                    aria-label="Next image"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-black flex items-center justify-center shadow"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </>
-              )}
-            </div>
+            {product.images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={prevImg}
+                  aria-label="Previous image"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-black flex items-center justify-center shadow z-10"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={nextImg}
+                  aria-label="Next image"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-black flex items-center justify-center shadow z-10"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
 
             {product.images.length > 1 && (
               <div className="flex gap-2 overflow-x-auto px-4 py-3 bg-background border-t border-border">
@@ -165,8 +182,8 @@ export function ProductModal({ product, onClose }: Props) {
                   <button
                     key={`${src}-${i}`}
                     type="button"
-                    onClick={() => setImgIndex(i)}
-                    aria-label={`View image ${i + 1}`}
+                    onClick={() => openLightboxAt(i)}
+                    aria-label={`View image ${i + 1} fullscreen`}
                     className={`flex-none w-16 h-16 border ${
                       i === imgIndex
                         ? "border-foreground"
@@ -176,7 +193,7 @@ export function ProductModal({ product, onClose }: Props) {
                     <img
                       src={src}
                       alt=""
-                      className="w-full h-full object-contain p-1"
+                      className="w-full h-full object-cover"
                     />
                   </button>
                 ))}
@@ -350,5 +367,14 @@ export function ProductModal({ product, onClose }: Props) {
         </motion.div>
       </motion.div>
     </AnimatePresence>
+    {lightboxOpen && (
+      <ImageLightbox
+        images={product.images}
+        initialIndex={imgIndex}
+        alt={product.name}
+        onClose={() => setLightboxOpen(false)}
+      />
+    )}
+    </>
   );
 }

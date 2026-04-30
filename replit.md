@@ -46,10 +46,12 @@ Path: `artifacts/dreamline-cosmetics` (react-vite, served at `/`).
 - `GET  /api/orders/:id` — order status
 - `GET  /api/products` — public product list
 - `GET  /api/products/:id` — public product detail
-- `POST /api/products` (admin) — create product (name/price/pcs/description/imageDataUrl)
-- `PATCH /api/products/:id` (admin) — partial update
-- `DELETE /api/products/:id` (admin) — delete
+- `POST /api/products` (admin) — create product (name/price/pcs/description/images?[]). Also accepts legacy `image` and `imageDataUrl`/`imageDataUrls`.
+- `PATCH /api/products/:id` (admin) — partial update; `images` (string[]) replaces the whole gallery; first item is the cover.
+- `POST /api/products/upload` (admin) — `{dataUrl}` → `{url, filename}`. Used by the admin UI to upload each picked file individually before saving the product with the final ordered URL list.
+- `DELETE /api/products/:id` (admin) — delete; cleans up every uploaded file in `images`.
 - Static `/api/uploads/products/*` serves admin-uploaded images.
+- Each product carries both `image` (cover, = `images[0]`, kept for back-compat) and `images: string[]` (full ordered gallery, max 8). Older products missing `images` are migrated on load to `images=[image]` and re-persisted. Express JSON body limit is bumped to 8 MB to allow base64 image uploads.
 
 Order data is in-memory (`artifacts/api-server/src/lib/store.ts`). Products are persisted to `artifacts/api-server/data/products.json` (seeded from `src/lib/seed-products.json` on first run); image uploads are written to `data/uploads/products/` and served back via the static mount above (max 5 MB, png/jpeg/webp/gif). Business config + delivery zones in `artifacts/api-server/src/lib/business.ts`.
 
@@ -60,7 +62,7 @@ M-Pesa STK push has been **removed** from the storefront. Customers pay via M-Pe
 ## Products & Admin CRUD (Apr 2026)
 
 - Storefront grid (`FeaturedProducts.tsx`) and `ProductModal` now load from `/api/products`. `ApiProduct.id` is a string (`p_NNNN`); cart and wishlist were updated accordingly. The wishlist storage key was bumped to `dreamline-wishlist-v2` with a one-time migration that converts old numeric ids to `p_0001` style strings.
-- `ProductsAdmin` component (`src/components/ProductsAdmin.tsx`) is rendered inside `/admin` and lets admins list/search/create/edit/delete products with image upload (FileReader → base64 → POST). Description is a freeform textarea shown verbatim in the product modal when present, otherwise the modal falls back to the auto-generated copy from `productDetails.ts`.
+- `ProductsAdmin` component (`src/components/ProductsAdmin.tsx`) is rendered inside `/admin` and lets admins list/search/create/edit/delete products. The editor supports up to 8 images per product: each picked file is uploaded individually via `POST /api/products/upload`, then the form submits the final ordered URL list as `images: string[]`. Per-thumbnail controls (always visible) are remove (X), move left/right, and "Set as cover" (star) — the first image is the cover. Description is a freeform textarea shown verbatim in the product modal when present, otherwise the modal falls back to the auto-generated copy from `productDetails.ts`.
 - Image URL resolution is centralised in `src/lib/productImage.ts` (`resolveProductImage`) and used by every component that renders a product image (cart drawer, wishlist drawer, featured grid, modal, checkout, admin table).
 
 ## Auth, account, and live ops (Apr 2026)
@@ -76,6 +78,7 @@ M-Pesa STK push has been **removed** from the storefront. Customers pay via M-Pe
 
 - Wishlist: `src/lib/wishlist.tsx` (`WishlistProvider`, `useWishlist`) persists to localStorage `dreamline-wishlist-v1`. Heart toggle on every product card and inside `ProductModal`. Navbar shows a count badge next to the heart icon. `WishlistDrawer` slides in from the right with per-item "Move to bag" + remove, plus a bulk "Move all to bag" that opens the cart drawer.
 - ProductModal: opens when a product card image/title is clicked. Image gallery with thumbnails (carousel + arrows hidden when only one image), star rating, KES price, stock badge, qty stepper, Add to bag, Save to wishlist, About / Benefits / How to use copy from `src/lib/productDetails.ts` (categorized by product name keywords), and a WhatsApp consultation CTA. Closes on Esc/backdrop, locks body scroll while open.
+- ImageLightbox (`src/components/ImageLightbox.tsx`): Jumia-style fullscreen image viewer rendered above ProductModal at `z-[100]`. Centered 16:9 frame (`max-w-[1200px]`, `aspectRatio: "16/9"`), prev/next chevrons, "X / N" counter at top, thumbnail strip at bottom, close on X / backdrop / Esc. Opens when the user clicks the modal hero image or any modal thumbnail; the modal hero shows a `cursor-zoom-in` and a subtle hover scale to telegraph the affordance. The lightbox uses capture-phase keyboard listeners that `stopPropagation`, and ProductModal's keydown handler additionally short-circuits while the lightbox is open, so Esc/Arrow keys only operate on whichever overlay is on top. The lightbox renders as a sibling of (not a child of) ProductModal's `AnimatePresence` so closing it never unmounts the modal.
 - AboutKSDreamline section: dark band between Testimonials and Newsletter with brand description and 3 services (free consultations, personalized recommendations, ongoing follow-ups) + "Book a free consultation" WhatsApp CTA.
 
 ## Admin lockdown (Apr 2026)

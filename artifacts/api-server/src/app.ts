@@ -27,8 +27,16 @@ app.use(
   }),
 );
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Body parsers. The product write routes accept inline base64 image data
+// (~6.7 MB for a 5 MB raw file) and need a higher limit; everything else
+// stays on a tight 200 KB default to limit DoS exposure on public endpoints.
+const largeJson = express.json({ limit: "8mb" });
+app.use(["/api/products", "/api/products/upload"], (req, res, next) => {
+  if (req.method === "GET" || req.method === "DELETE") return next();
+  largeJson(req, res, next);
+});
+app.use(express.json({ limit: "200kb" }));
+app.use(express.urlencoded({ extended: true, limit: "200kb" }));
 
 // Serve uploaded product images (long-lived cache OK; filenames are unique per upload)
 app.use(
