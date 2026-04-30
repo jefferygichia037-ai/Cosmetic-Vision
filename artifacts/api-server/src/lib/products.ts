@@ -146,19 +146,9 @@ function sanitizeImages(
   return list.slice(0, MAX_IMAGES_PER_PRODUCT);
 }
 
-// Best-effort delete of uploaded files, but only if no other product still
-// references that URL. This guards against accidental data loss when two
-// products happen to point at the same uploaded asset.
-function removeUploadedFiles(urls: string[], excludeId?: string): void {
-  if (urls.length === 0) return;
-  const stillReferenced = new Set<string>();
-  for (const p of load()) {
-    if (excludeId && p.id === excludeId) continue;
-    for (const u of p.images) stillReferenced.add(u);
-  }
+function removeUploadedFiles(urls: string[]): void {
   for (const url of urls) {
     if (!url.startsWith(UPLOADS_URL_PREFIX + "/")) continue;
-    if (stillReferenced.has(url)) continue;
     const filename = url.slice(UPLOADS_URL_PREFIX.length + 1);
     const fp = path.join(UPLOADS_DIR, filename);
     try {
@@ -235,7 +225,7 @@ export function updateProduct(
   };
   list[idx] = next;
   persist();
-  if (removedImages.length > 0) removeUploadedFiles(removedImages, id);
+  if (removedImages.length > 0) removeUploadedFiles(removedImages);
   return next;
 }
 
@@ -246,7 +236,7 @@ export function deleteProduct(id: string): boolean {
   const removed = list[idx]!;
   list.splice(idx, 1);
   persist();
-  removeUploadedFiles(removed.images, id);
+  removeUploadedFiles(removed.images);
   return true;
 }
 

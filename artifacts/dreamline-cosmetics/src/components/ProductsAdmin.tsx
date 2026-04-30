@@ -343,26 +343,6 @@ function ProductEditor({
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Re-hydrate the form if the editor target changes while still mounted.
-  useEffect(() => {
-    if (!initial) {
-      setForm(EMPTY_FORM);
-      return;
-    }
-    setForm({
-      name: initial.name,
-      price: String(initial.price),
-      pcs: String(initial.pcs),
-      description: initial.description ?? "",
-      images:
-        initial.images && initial.images.length > 0
-          ? [...initial.images]
-          : initial.image
-            ? [initial.image]
-            : [],
-    });
-  }, [initial?.id, initial]);
-
   async function pickImages(files: FileList | null) {
     if (!files || files.length === 0) return;
     const remaining = MAX_IMAGES - form.images.length;
