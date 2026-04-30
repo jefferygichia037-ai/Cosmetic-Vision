@@ -152,13 +152,6 @@ export function SideMenu({ open, onClose }: Props) {
                     </Link>
                   </>
                 )}
-                <Link
-                  href={user?.isAdmin ? "/admin" : "/login?redirect=/admin"}
-                  onClick={onClose}
-                  className="inline-flex items-center gap-2 text-sm text-black/60 hover:text-black pt-2 bg-[transparent] opacity-[0]"
-                >
-                  <Lock className="w-4 h-4" /> Admin
-                </Link>
               </div>
 
               <div className="space-y-3 border-t border-black/10 pt-8">
@@ -203,6 +196,13 @@ export function SideMenu({ open, onClose }: Props) {
                     {BUSINESS.address.city}
                   </span>
                 </div>
+                <Link
+                  href={user?.isAdmin ? "/admin" : "/login?redirect=/admin"}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-2 text-sm text-black/60 hover:text-black pt-3"
+                >
+                  <Lock className="w-4 h-4" /> Admin
+                </Link>
               </div>
             </nav>
 
