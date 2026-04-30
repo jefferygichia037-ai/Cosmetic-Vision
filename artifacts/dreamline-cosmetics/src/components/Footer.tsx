@@ -109,7 +109,6 @@ export function Footer() {
               </li>
               <li>
                 <p className="text-foreground mb-1">Sunday</p>
-                <p>11:00 AM – 5:00 PM</p>
               </li>
               <li className="pt-2">
                 <p className="text-xs uppercase tracking-widest text-foreground mb-2">

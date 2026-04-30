@@ -13,9 +13,9 @@
     "name": "Beauty Crystal Ball Massage",
     "price": 800,
     "pcs": 6,
-    "image": "/products/product_2.png",
+    "image": "/api/uploads/products/p_0002_1777581878387.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777581878388
   },
   {
     "id": "p_0003",
@@ -40,18 +40,18 @@
     "name": "Anua 70+ Rice Toner",
     "price": 2500,
     "pcs": 6,
-    "image": "/products/product_5.png",
+    "image": "/api/uploads/products/p_0005_1777582102756.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777582102756
   },
   {
     "id": "p_0006",
     "name": "Anua 77+ Soothing Toner",
     "price": 2500,
     "pcs": 6,
-    "image": "/products/product_6.png",
+    "image": "/api/uploads/products/p_0006_1777582140251.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777582140251
   },
   {
     "id": "p_0007",
@@ -76,9 +76,9 @@
     "name": "numbuzin 5+ Dark Spot Laser Cream",
     "price": 2800,
     "pcs": 3,
-    "image": "/products/product_9.png",
+    "image": "/api/uploads/products/p_0009_1777582356318.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777582356319
   },
   {
     "id": "p_0010",
@@ -94,9 +94,9 @@
     "name": "Red Bean Mask",
     "price": 2500,
     "pcs": 5,
-    "image": "/products/product_11.png",
+    "image": "/api/uploads/products/p_0011_1777582476612.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777582476612
   },
   {
     "id": "p_0012",
@@ -121,9 +121,9 @@
     "name": "numbuzin BIO Lifting Mask",
     "price": 2500,
     "pcs": 5,
-    "image": "/products/product_14.png",
+    "image": "/api/uploads/products/p_0014_1777582619371.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777582619371
   },
   {
     "id": "p_0015",
@@ -139,18 +139,18 @@
     "name": "Anua Brightening Pad",
     "price": 2500,
     "pcs": 1,
-    "image": "/products/product_16.png",
+    "image": "/api/uploads/products/p_0016_1777582725396.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777582725397
   },
   {
     "id": "p_0017",
     "name": "Anua Soothing Pad",
     "price": 2500,
     "pcs": 1,
-    "image": "/products/product_17.png",
+    "image": "/api/uploads/products/p_0017_1777582764489.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777582764489
   },
   {
     "id": "p_0018",
@@ -175,9 +175,9 @@
     "name": "Dr. Althea Cleansing Balm",
     "price": 2500,
     "pcs": 1,
-    "image": "/products/product_20.png",
+    "image": "/api/uploads/products/p_0020_1777583395015.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777583395016
   },
   {
     "id": "p_0021",
@@ -211,9 +211,9 @@
     "name": "Seoul 1998 Glow Serum",
     "price": 2500,
     "pcs": 3,
-    "image": "/products/product_24.png",
+    "image": "/api/uploads/products/p_0024_1777583575286.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777583575286
   },
   {
     "id": "p_0025",
@@ -229,9 +229,9 @@
     "name": "numbuzin 1 Soothing Cream",
     "price": 2800,
     "pcs": 1,
-    "image": "/products/product_26.png",
+    "image": "/api/uploads/products/p_0026_1777583704196.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777583704196
   },
   {
     "id": "p_0027",
@@ -247,9 +247,9 @@
     "name": "CICA RESCUE Moisturizer",
     "price": 2000,
     "pcs": 1,
-    "image": "/products/product_28.png",
+    "image": "/api/uploads/products/p_0028_1777583791465.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777583791465
   },
   {
     "id": "p_0029",
@@ -301,9 +301,9 @@
     "name": "SOMEBYMI Hair Treatment",
     "price": 2000,
     "pcs": 3,
-    "image": "/products/product_34.png",
+    "image": "/api/uploads/products/p_0034_1777584120132.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584120133
   },
   {
     "id": "p_0035",
@@ -337,18 +337,18 @@
     "name": "Gluta Whitening Body Wash",
     "price": 1500,
     "pcs": 3,
-    "image": "/products/product_38.png",
+    "image": "/api/uploads/products/p_0038_1777584324519.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584324520
   },
   {
     "id": "p_0039",
     "name": "Gluta Serum Lotion",
     "price": 1500,
     "pcs": 3,
-    "image": "/products/product_39.png",
+    "image": "/api/uploads/products/p_0039_1777584352024.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584352025
   },
   {
     "id": "p_0040",
@@ -382,45 +382,45 @@
     "name": "Purito OAT Gel Cream",
     "price": 2500,
     "pcs": 4,
-    "image": "/products/product_43.png",
+    "image": "/api/uploads/products/p_0043_1777584507825.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584507826
   },
   {
     "id": "p_0044",
     "name": "Medicube Caffeine Wrapping Mask",
     "price": 3000,
     "pcs": 4,
-    "image": "/products/product_44.png",
+    "image": "/api/uploads/products/p_0044_1777584644197.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584644198
   },
   {
     "id": "p_0045",
     "name": "Medicube Booster Serum",
     "price": 2800,
     "pcs": 1,
-    "image": "/products/product_45.png",
+    "image": "/api/uploads/products/p_0045_1777584683063.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584683064
   },
   {
     "id": "p_0046",
     "name": "Medicube Tumeric Mask",
     "price": 3000,
     "pcs": 3,
-    "image": "/products/product_46.png",
+    "image": "/api/uploads/products/p_0046_1777584712754.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584712754
   },
   {
     "id": "p_0047",
     "name": "Purito Panthenol Cream",
     "price": 2500,
     "pcs": 1,
-    "image": "/products/product_47.png",
+    "image": "/api/uploads/products/p_0047_1777584742073.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
+    "updatedAt": 1777584742074
   },
   {
     "id": "p_0048",
@@ -563,15 +563,6 @@
     "price": 2000,
     "pcs": 2,
     "image": "/products/boj_glow_serum.jpg",
-    "createdAt": 1777579960748,
-    "updatedAt": 1777579960748
-  },
-  {
-    "id": "p_0064",
-    "name": "Eqqual Berry Plumping Serum",
-    "price": 3000,
-    "pcs": 2,
-    "image": "/products/eqqual_berry_plumping_serum.jpg",
     "createdAt": 1777579960748,
     "updatedAt": 1777579960748
   },
