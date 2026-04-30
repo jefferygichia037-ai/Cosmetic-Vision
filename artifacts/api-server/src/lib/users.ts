@@ -1,4 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual, randomUUID } from "node:crypto";
+import { logger } from "./logger";
 
 export type User = {
   id: string;
@@ -23,8 +24,12 @@ function adminEmails(): Set<string> {
   );
 }
 
+export function isAdminEmail(email: string): boolean {
+  return adminEmails().has(email.trim().toLowerCase());
+}
+
 export function isAdminUser(user: User): boolean {
-  return adminEmails().has(user.email.toLowerCase());
+  return isAdminEmail(user.email);
 }
 
 const usersById = new Map<string, User>();
@@ -85,4 +90,34 @@ export function verifyPassword(user: User, password: string): boolean {
 
 export function listUsers(): User[] {
   return Array.from(usersById.values());
+}
+
+export function seedAdminUsers(): void {
+  const emails = adminEmails();
+  if (emails.size === 0) return;
+
+  const password = process.env["ADMIN_PASSWORD"] || "";
+  if (!password) {
+    logger.warn(
+      "ADMIN_EMAILS is configured but ADMIN_PASSWORD is not set — admin accounts will not be seeded and cannot be logged into.",
+    );
+    return;
+  }
+
+  for (const email of emails) {
+    if (!usersByEmail.has(email)) {
+      const salt = randomBytes(16).toString("hex");
+      const user: User = {
+        id: randomUUID(),
+        name: "Admin",
+        email,
+        passwordHash: hashPassword(password, salt),
+        passwordSalt: salt,
+        createdAt: Date.now(),
+      };
+      usersById.set(user.id, user);
+      usersByEmail.set(email, user.id);
+      logger.info({ email }, "Seeded admin account");
+    }
+  }
 }

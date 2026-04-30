@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import {
   createUser,
   findUserByEmail,
+  isAdminEmail,
   publicUser,
   verifyPassword,
 } from "../lib/users";
@@ -34,6 +35,11 @@ router.post("/auth/signup", (req, res) => {
     return res
       .status(400)
       .json({ error: "Password must be at least 8 characters." });
+  }
+  if (isAdminEmail(email)) {
+    return res
+      .status(403)
+      .json({ error: "This email address cannot be used to register." });
   }
   if (findUserByEmail(email)) {
     return res
