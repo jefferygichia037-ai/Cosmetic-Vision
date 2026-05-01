@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
+import { ShieldCheck, ArrowRight } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { api, type ApiOrder } from "@/lib/api";
 import { formatKES, BUSINESS } from "@/lib/business";
@@ -94,6 +95,38 @@ export default function AccountPage() {
             Sign out
           </button>
         </div>
+
+        {user.isAdmin && (
+          <section className="mb-10">
+            <div className="border border-foreground bg-foreground text-background p-6 md:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+              <div className="flex items-start gap-4">
+                <div className="shrink-0 mt-1 border border-background/30 p-2">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.3em] opacity-70 mb-2">
+                    Admin access
+                  </p>
+                  <h2 className="font-serif text-2xl md:text-3xl leading-tight mb-1">
+                    Manage products, orders &amp; metrics
+                  </h2>
+                  <p className="text-sm opacity-80 max-w-xl">
+                    You're signed in with admin rights. Open the cockpit to add
+                    or edit products, watch live orders, and see investor
+                    metrics.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/admin"
+                className="inline-flex items-center justify-center gap-2 bg-background text-foreground px-6 py-3 text-xs uppercase tracking-[0.25em] hover:opacity-90 transition-opacity"
+              >
+                Open admin
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+          </section>
+        )}
 
         <section className="grid md:grid-cols-2 gap-6 mb-14">
           <div className="border border-foreground/10 p-6">

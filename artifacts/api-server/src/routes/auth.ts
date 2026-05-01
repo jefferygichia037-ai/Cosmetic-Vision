@@ -3,11 +3,13 @@ import {
   createUser,
   findUserByEmail,
   isAdminEmail,
+  isAdminUser,
   publicUser,
   verifyPassword,
 } from "../lib/users";
 import { signToken, requireUser, getRequestUser } from "../lib/auth";
 import { listOrders } from "../lib/store";
+import { notifyAdminLogin } from "../lib/admin-notify";
 
 const router: IRouter = Router();
 
@@ -69,6 +71,22 @@ router.post("/auth/login", (req, res) => {
     return res.status(401).json({ error: "Invalid email or password." });
   }
   const token = signToken(user.id);
+
+  if (isAdminUser(user)) {
+    const xff = req.header("x-forwarded-for") || "";
+    const ip =
+      xff.split(",")[0]?.trim() ||
+      req.ip ||
+      req.socket.remoteAddress ||
+      undefined;
+    void notifyAdminLogin({
+      email: user.email,
+      ip,
+      userAgent: req.header("user-agent") || undefined,
+      at: Date.now(),
+    });
+  }
+
   return res.json({ token, user: publicUser(user) });
 });
 

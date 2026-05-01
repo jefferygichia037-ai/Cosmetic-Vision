@@ -45,3 +45,9 @@ externalPort = 80
 
 [nix]
 channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+ADMIN_EMAILS = "ksdreamline@gmail.com"
+NOTIFY_EMAILS = "ksdreamline@gmail.com,jefferygichia037@gmail.com"
