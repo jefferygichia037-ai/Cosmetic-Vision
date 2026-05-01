@@ -556,11 +556,11 @@
     "name": "Purito Panthenol Cream",
     "price": 2500,
     "pcs": 1,
-    "image": "/api/uploads/products/p_0047_1777584742073.jpg",
+    "image": "/api/uploads/products/p_0047_1777624974076.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777584742074,
+    "updatedAt": 1777624974062,
     "images": [
-      "/api/uploads/products/p_0047_1777584742073.jpg"
+      "/api/uploads/products/p_0047_1777624974076.jpg"
     ]
   },
   {
@@ -568,11 +568,11 @@
     "name": "Miracle Serum",
     "price": 5500,
     "pcs": 3,
-    "image": "/products/product_48.png",
+    "image": "/api/uploads/products/p_0048_1777624974075.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974062,
     "images": [
-      "/products/product_48.png"
+      "/api/uploads/products/p_0048_1777624974075.jpg"
     ]
   },
   {
@@ -580,11 +580,11 @@
     "name": "Red Bean Water Gel Moisturizer",
     "price": 2500,
     "pcs": 4,
-    "image": "/products/product_1.png",
+    "image": "/api/uploads/products/p_0049_1777624974074.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974062,
     "images": [
-      "/products/product_1.png"
+      "/api/uploads/products/p_0049_1777624974074.jpg"
     ]
   },
   {
@@ -592,11 +592,11 @@
     "name": "Dark Spot Correcting Serum",
     "price": 2500,
     "pcs": 1,
-    "image": "/products/product_2.png",
+    "image": "/api/uploads/products/p_0050_1777624974073.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974062,
     "images": [
-      "/products/product_2.png"
+      "/api/uploads/products/p_0050_1777624974073.jpg"
     ]
   },
   {
@@ -604,11 +604,11 @@
     "name": "AXIS - Y Collagen Eye Cream",
     "price": 2000,
     "pcs": 6,
-    "image": "/products/product_3.png",
+    "image": "/api/uploads/products/p_0051_1777624974072.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974062,
     "images": [
-      "/products/product_3.png"
+      "/api/uploads/products/p_0051_1777624974072.jpg"
     ]
   },
   {
@@ -616,11 +616,11 @@
     "name": "Medicube Kojic Acid Serum",
     "price": 2500,
     "pcs": 4,
-    "image": "/products/product_4.png",
+    "image": "/api/uploads/products/p_0052_1777624974071.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974062,
     "images": [
-      "/products/product_4.png"
+      "/api/uploads/products/p_0052_1777624974071.jpg"
     ]
   },
   {
@@ -628,11 +628,11 @@
     "name": "Medicube Zero Pore Serum",
     "price": 2500,
     "pcs": 7,
-    "image": "/products/medicube_zero_pore_serum.jpg",
+    "image": "/api/uploads/products/p_0053_1777624974070.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974062,
     "images": [
-      "/products/medicube_zero_pore_serum.jpg"
+      "/api/uploads/products/p_0053_1777624974070.jpg"
     ]
   },
   {
@@ -640,11 +640,11 @@
     "name": "Anua 70+ Peach Niacin Serum",
     "price": 2600,
     "pcs": 4,
-    "image": "/products/anua_70_peach_niacin_serum.jpg",
+    "image": "/api/uploads/products/p_0054_1777624974069.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974062,
     "images": [
-      "/products/anua_70_peach_niacin_serum.jpg"
+      "/api/uploads/products/p_0054_1777624974069.jpg"
     ]
   },
   {
@@ -652,11 +652,11 @@
     "name": "Anua 10+ Azelaic Serum",
     "price": 3000,
     "pcs": 2,
-    "image": "/products/anua_10_azelaic_serum.jpg",
+    "image": "/api/uploads/products/p_0055_1777624974068.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/anua_10_azelaic_serum.jpg"
+      "/api/uploads/products/p_0055_1777624974068.jpg"
     ]
   },
   {
@@ -664,11 +664,11 @@
     "name": "Anua 10+ Niacinamide Serum",
     "price": 3000,
     "pcs": 1,
-    "image": "/products/anua_10_niacinamide_serum.jpg",
+    "image": "/api/uploads/products/p_0056_1777624974067.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/anua_10_niacinamide_serum.jpg"
+      "/api/uploads/products/p_0056_1777624974067.jpg"
     ]
   },
   {
@@ -676,11 +676,11 @@
     "name": "Anua 100+ PDRN Capsule Serum",
     "price": 3200,
     "pcs": 2,
-    "image": "/products/anua_100_pdrn_capsule_serum.jpg",
+    "image": "/api/uploads/products/p_0057_1777624974066.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/anua_100_pdrn_capsule_serum.jpg"
+      "/api/uploads/products/p_0057_1777624974066.jpg"
     ]
   },
   {
@@ -688,11 +688,11 @@
     "name": "Medicube Zero Pore One Day Serum",
     "price": 2500,
     "pcs": 2,
-    "image": "/products/medicube_zero_pore_one_day.jpg",
+    "image": "/api/uploads/products/p_0058_1777624974065.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/medicube_zero_pore_one_day.jpg"
+      "/api/uploads/products/p_0058_1777624974065.jpg"
     ]
   },
   {
@@ -712,11 +712,11 @@
     "name": "Nine Less 1% Kojic Acid serum",
     "price": 2500,
     "pcs": 3,
-    "image": "/products/nine_less_1pct_kojic_acid_serum.jpg",
+    "image": "/api/uploads/products/p_0060_1777624974064.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/nine_less_1pct_kojic_acid_serum.jpg"
+      "/api/uploads/products/p_0060_1777624974064.jpg"
     ]
   },
   {
@@ -724,11 +724,11 @@
     "name": "Reedle Shot Lifting Serum",
     "price": 2800,
     "pcs": 8,
-    "image": "/products/reedle_shot_lifting_serum.jpg",
+    "image": "/api/uploads/products/p_0061_1777624974063.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/reedle_shot_lifting_serum.jpg"
+      "/api/uploads/products/p_0061_1777624974063.jpg"
     ]
   },
   {
@@ -736,11 +736,11 @@
     "name": "BOJ Glow deep Serum",
     "price": 2000,
     "pcs": 2,
-    "image": "/products/boj_glow_deep_serum.jpg",
+    "image": "/api/uploads/products/p_0062_1777624974062.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/boj_glow_deep_serum.jpg"
+      "/api/uploads/products/p_0062_1777624974062.jpg"
     ]
   },
   {
@@ -748,11 +748,11 @@
     "name": "BOJ Glow Serum",
     "price": 2000,
     "pcs": 2,
-    "image": "/products/boj_glow_serum.jpg",
+    "image": "/api/uploads/products/p_0063_1777624974061.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/boj_glow_serum.jpg"
+      "/api/uploads/products/p_0063_1777624974061.jpg"
     ]
   },
   {
@@ -760,11 +760,11 @@
     "name": "Eqqubal Berry Plumping Serum",
     "price": 3000,
     "pcs": 3,
-    "image": "/products/eqqual_berry_plumping_serum.jpg",
+    "image": "/api/uploads/products/p_0065_1777624974060.jpg",
     "createdAt": 1777579960748,
-    "updatedAt": 1777579960748,
+    "updatedAt": 1777624974061,
     "images": [
-      "/products/eqqual_berry_plumping_serum.jpg"
+      "/api/uploads/products/p_0065_1777624974060.jpg"
     ]
   },
   {
