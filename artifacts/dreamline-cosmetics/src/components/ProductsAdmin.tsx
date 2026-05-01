@@ -12,11 +12,13 @@ import {
   Search,
   Star,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { api, type ApiProduct } from "@/lib/api";
 import { formatKES } from "@/lib/business";
 import { resolveProductImage } from "@/lib/productImage";
+import { BulkImageUpload } from "./BulkImageUpload";
 
 type Props = { token: string | null };
 
@@ -69,6 +71,7 @@ export function ProductsAdmin({ token }: Props) {
   const [editing, setEditing] = useState<
     { mode: "create" } | { mode: "edit"; product: ApiProduct } | null
   >(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const stockCounts = useMemo(() => {
     const counts = { out: 0, low: 0, ok: 0 };
@@ -146,6 +149,15 @@ export function ProductsAdmin({ token }: Props) {
           >
             <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
             Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => setBulkOpen(true)}
+            disabled={!products || products.length === 0}
+            className="inline-flex items-center gap-2 border border-border px-4 py-2 text-xs uppercase tracking-[0.2em] hover:bg-card transition-colors disabled:opacity-50"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Bulk upload images
           </button>
           <button
             type="button"
@@ -302,6 +314,22 @@ export function ProductsAdmin({ token }: Props) {
               return next;
             });
             setEditing(null);
+          }}
+        />
+      )}
+
+      {bulkOpen && products && (
+        <BulkImageUpload
+          token={token}
+          products={products}
+          onClose={() => setBulkOpen(false)}
+          onComplete={(updated) => {
+            setProducts((prev) => {
+              if (!prev) return prev;
+              const map = new Map(prev.map((p) => [p.id, p]));
+              for (const u of updated) map.set(u.id, u);
+              return prev.map((p) => map.get(p.id) ?? p);
+            });
           }}
         />
       )}

@@ -100,6 +100,193 @@ router.post(
   }),
 );
 
+// Admin: bulk image upload. Accepts a list of files; for each file, looks up
+// the product whose current `image` (cover) URL has the same basename (case-
+// insensitive, extension-stripped) and replaces that product's cover image
+// with the newly uploaded object-storage URL. Other images on the product are
+// preserved (the new URL becomes images[0]).
+//
+// Use case: the admin has 60+ products whose initial image paths are
+// placeholders like "/products/body_peeling_pad.png" and they want to drop
+// 60 real photos in one go and have them auto-matched by filename.
+//
+// Body: { files: [{ filename: string, dataUrl: string }] }
+// Response: { results: [{ filename, matched, productId?, productName?, newUrl?, error? }] }
+function basenameKey(path: string): string {
+  // Strip any directory, query/hash, decode URI, then drop the extension.
+  let p = path;
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    /* not URI-encoded */
+  }
+  const noQuery = p.split(/[?#]/)[0] ?? p;
+  const base = noQuery.split(/[/\\]/).pop() ?? noQuery;
+  const dot = base.lastIndexOf(".");
+  const stem = (dot > 0 ? base.slice(0, dot) : base).trim().toLowerCase();
+  // Drop stems that are only dots/whitespace — they're not meaningful keys
+  // and would otherwise create accidental matches.
+  if (!stem || /^[.\s]+$/.test(stem)) return "";
+  return stem;
+}
+
+type BulkUploadFile = { filename?: unknown; dataUrl?: unknown };
+type BulkUploadResult = {
+  filename: string;
+  matched: boolean;
+  productId?: string;
+  productName?: string;
+  newUrl?: string;
+  error?: string;
+};
+
+const BULK_MAX_FILES = 100;
+
+router.post(
+  "/products/bulk-image-upload",
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const body = (req.body || {}) as { files?: unknown };
+    if (!Array.isArray(body.files) || body.files.length === 0) {
+      res.status(400).json({ error: "files[] is required" });
+      return;
+    }
+    if (body.files.length > BULK_MAX_FILES) {
+      res
+        .status(400)
+        .json({ error: `Too many files in one batch (max ${BULK_MAX_FILES}).` });
+      return;
+    }
+
+    // Snapshot the catalog ONCE; build a lookup table keyed by the basename of
+    // the current cover image. If two products collide on the same basename we
+    // record only the first and report the rest as unmatched-by-conflict.
+    const products = await listProducts();
+    const byKey = new Map<string, { id: string; name: string; images: string[] }>();
+    const conflicts = new Set<string>();
+    for (const p of products) {
+      const cover = p.image || p.images[0] || "";
+      if (!cover) continue;
+      const key = basenameKey(cover);
+      if (!key) continue;
+      if (byKey.has(key)) {
+        conflicts.add(key);
+        continue;
+      }
+      byKey.set(key, { id: p.id, name: p.name, images: p.images });
+    }
+
+    const results: BulkUploadResult[] = [];
+    // Track which target basename keys have already been processed in this
+    // request. The first file claiming a key is processed; later duplicates
+    // are reported as skipped so a client can't accidentally update the same
+    // product multiple times in a single batch.
+    const claimedKeys = new Set<string>();
+
+    for (const raw of body.files as BulkUploadFile[]) {
+      const filename =
+        typeof raw?.filename === "string" ? raw.filename.trim() : "";
+      const dataUrl = typeof raw?.dataUrl === "string" ? raw.dataUrl : "";
+      if (!filename || !dataUrl) {
+        results.push({
+          filename: filename || "(unnamed)",
+          matched: false,
+          error: "Missing filename or dataUrl",
+        });
+        continue;
+      }
+      const key = basenameKey(filename);
+      if (!key) {
+        results.push({ filename, matched: false, error: "Invalid filename" });
+        continue;
+      }
+      if (conflicts.has(key)) {
+        results.push({
+          filename,
+          matched: false,
+          error: "Multiple products share this filename — match is ambiguous.",
+        });
+        continue;
+      }
+      const target = byKey.get(key);
+      if (!target) {
+        results.push({
+          filename,
+          matched: false,
+          error: "No product has a matching image filename.",
+        });
+        continue;
+      }
+      if (claimedKeys.has(key)) {
+        results.push({
+          filename,
+          matched: false,
+          error: "Another file in this batch already targets this product.",
+        });
+        continue;
+      }
+      claimedKeys.add(key);
+
+      // Upload to object storage.
+      let newUrl: string;
+      try {
+        const saved = await saveImageFromDataUrl(dataUrl);
+        newUrl = saved.url;
+      } catch (e) {
+        results.push({
+          filename,
+          matched: true,
+          productId: target.id,
+          productName: target.name,
+          error: e instanceof Error ? e.message : "Upload failed",
+        });
+        continue;
+      }
+
+      // Replace cover (preserve other images on the product, dedupe).
+      const nextImages = [
+        newUrl,
+        ...target.images.filter((u) => u !== newUrl),
+      ];
+
+      try {
+        const updated = await updateProduct(target.id, { images: nextImages });
+        if (!updated) throw new Error("Product disappeared mid-update.");
+        // Keep the in-memory snapshot aligned in case two files target the
+        // same product (rare; we'd then preserve the prior new image as #2).
+        target.images = updated.images;
+        results.push({
+          filename,
+          matched: true,
+          productId: target.id,
+          productName: target.name,
+          newUrl,
+        });
+      } catch (e) {
+        // DB failed: roll back the orphan upload we just made.
+        await cleanupOrphanUploads([newUrl]);
+        results.push({
+          filename,
+          matched: true,
+          productId: target.id,
+          productName: target.name,
+          error: e instanceof Error ? e.message : "Update failed",
+        });
+      }
+    }
+
+    res.status(200).json({
+      results,
+      summary: {
+        total: results.length,
+        updated: results.filter((r) => r.matched && r.newUrl).length,
+        unmatched: results.filter((r) => !r.matched).length,
+        failed: results.filter((r) => r.matched && r.error).length,
+      },
+    });
+  }),
+);
+
 type CreateBody = Partial<ProductInput> & {
   imageDataUrl?: string;
   imageDataUrls?: string[];

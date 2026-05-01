@@ -259,4 +259,30 @@ export const api = {
       json: { dataUrl },
       headers: bearer(token),
     }),
+  bulkUploadProductImages: (
+    files: { filename: string; dataUrl: string }[],
+    token: string | null,
+  ) =>
+    request<{
+      results: BulkImageUploadResult[];
+      summary: {
+        total: number;
+        updated: number;
+        unmatched: number;
+        failed: number;
+      };
+    }>("/products/bulk-image-upload", {
+      method: "POST",
+      json: { files },
+      headers: bearer(token),
+    }),
+};
+
+export type BulkImageUploadResult = {
+  filename: string;
+  matched: boolean;
+  productId?: string;
+  productName?: string;
+  newUrl?: string;
+  error?: string;
 };
