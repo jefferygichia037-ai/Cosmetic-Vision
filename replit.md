@@ -87,3 +87,10 @@ M-Pesa STK push has been **removed** from the storefront. Customers pay via M-Pe
 - New endpoint: `GET /api/auth/verify` returns `{ valid, user }` for the current bearer token.
 - `adminGuard` (`routes/admin.ts`) accepts: (1) the legacy `ADMIN_TOKEN` header/query param, (2) a signed-in admin user's bearer JWT. **Fail-closed in production**: if neither `ADMIN_TOKEN` nor `ADMIN_EMAILS` is configured, the guard denies — the dev convenience that leaves it open only applies when `NODE_ENV !== "production"`.
 - `/admin` page: when signed in as admin, automatically uses `auth.token`. Otherwise shows an "Admins only" lock screen with a Sign in CTA (preserves `?redirect=/admin`) and a collapsible legacy admin-token form fallback. Login page sanitises the `redirect` param to same-origin paths only.
+
+## Admin login email alerts (May 2026 — pending decision)
+
+- `lib/admin-notify.ts` is wired into `POST /api/auth/login` and fires `notifyAdminLogin()` whenever an admin email signs in (captures IP + user agent, sends to ksdreamline@gmail.com and jefferygichia037@gmail.com).
+- The notifier dynamically imports `./gmail-client` so the route stays alive even if email is unconfigured. **`lib/gmail-client.ts` is currently a stub that throws** — no email actually goes out.
+- The user **dismissed** the Replit Gmail connector (`ccfg_google-mail_B959E7249792448ABBA58D46AF`) on 2026-05-01, so the integration path is unavailable until they retry it.
+- Options to revive this feature: (a) ask the user to re-attempt the Replit Gmail integration, (b) collect Gmail SMTP app-password credentials as plain secrets and replace the stub with a `nodemailer` client, or (c) drop the feature. No action taken yet — waiting on user direction.
