@@ -18,7 +18,7 @@ type Props = {
 
 const MAX_ROWS = 500;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ACCEPT = ".csv,.tsv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedetails.spreadsheetml.sheet";
+const ACCEPT = ".csv,.tsv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 type ParsedRow = {
   index: number;
@@ -108,20 +108,29 @@ async function parseFile(file: File): Promise<{ matrix: unknown[][]; sheetName?:
   if (file.size > MAX_FILE_BYTES) {
     return { matrix: [], error: `File is too large (max ${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB).` };
   }
-  const XLSX = await import("xlsx");
+  const lowerName = file.name.toLowerCase();
+  const isCsvOrTsv = lowerName.endsWith(".csv") || lowerName.endsWith(".tsv") || file.type === "text/csv";
   try {
+    if (isCsvOrTsv) {
+      const text = await file.text();
+      const Papa = (await import("papaparse")).default;
+      const result = Papa.parse<unknown[]>(text, { header: false, skipEmptyLines: true });
+      if (result.errors.length && !result.data.length) {
+        return { matrix: [], error: result.errors[0]?.message ?? "Could not parse CSV file." };
+      }
+      return { matrix: result.data };
+    }
+    const ExcelJS = await import("exceljs");
     const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: "array" });
-    const sheetName = wb.SheetNames[0];
-    if (!sheetName) return { matrix: [], error: "No sheet found in the file." };
-    const sheet = wb.Sheets[sheetName];
-    if (!sheet) return { matrix: [], error: `Sheet "${sheetName}" is empty.` };
-    const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-      header: 1,
-      blankrows: false,
-      defval: "",
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buf);
+    const worksheet = workbook.worksheets[0];
+    if (!worksheet) return { matrix: [], error: "No sheet found in the file." };
+    const matrix: unknown[][] = [];
+    worksheet.eachRow({ includeEmpty: false }, (row) => {
+      matrix.push((row.values as unknown[]).slice(1));
     });
-    return { matrix, sheetName };
+    return { matrix, sheetName: worksheet.name };
   } catch (e) {
     return {
       matrix: [],
@@ -131,17 +140,9 @@ async function parseFile(file: File): Promise<{ matrix: unknown[][]; sheetName?:
 }
 
 async function parseCsvText(text: string): Promise<unknown[][]> {
-  const XLSX = await import("xlsx");
-  const wb = XLSX.read(text, { type: "string" });
-  const sheetName = wb.SheetNames[0];
-  if (!sheetName) return [];
-  const sheet = wb.Sheets[sheetName];
-  if (!sheet) return [];
-  return XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    blankrows: false,
-    defval: "",
-  });
+  const Papa = (await import("papaparse")).default;
+  const result = Papa.parse<unknown[]>(text, { header: false, skipEmptyLines: true });
+  return result.data;
 }
 
 const SAMPLE_CSV = `name,price,pcs,description
@@ -479,7 +480,7 @@ export function BulkProductImport({
                 <span className="underline">click to browse</span>
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                CSV, TSV, XLSX, or XLS · up to 5 MB
+                CSV, TSV, or XLSX · up to 5 MB
               </p>
             </label>
           ) : (
