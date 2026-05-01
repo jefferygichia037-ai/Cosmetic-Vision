@@ -36,7 +36,7 @@ Per project assumptions, only production-reachable code matters for this scan. `
 
 ### Spoofing
 
-The app uses custom HMAC-signed bearer tokens from `artifacts/api-server/src/lib/auth.ts` and email-based admin checks from `artifacts/api-server/src/lib/users.ts`. All protected endpoints must verify tokens with a strong production secret, reject forged or expired tokens, and avoid production fallbacks that make token signatures predictable. Admin endpoints must only accept credentials that are intended for production use and must not rely on frontend-only restrictions.
+The app uses custom HMAC-signed bearer tokens from `artifacts/api-server/src/lib/auth.ts` and email-based admin checks from `artifacts/api-server/src/lib/users.ts`. All protected endpoints must verify tokens with a strong production secret, and production must refuse to start or authenticate if `SESSION_SECRET` is missing rather than falling back to a predictable default. Admin endpoints must only accept credentials that are intended for production use and must not rely on frontend-only restrictions.
 
 ### Tampering
 
@@ -44,7 +44,7 @@ The client sends order contents, quantities, and pricing to `POST /api/orders`, 
 
 ### Information Disclosure
 
-Order data includes customer PII and delivery details, and the admin SSE feed exposes live operational data. Public endpoints must not return another customer’s order details or bulk order history. Account-linked order history must remain scoped to the authenticated user. Uploaded files must only expose intended product media, and logs/error responses must avoid leaking secrets.
+Order data includes customer PII and delivery details, and the admin SSE feed exposes live operational data. Public endpoints must not return another customer’s order details or bulk order history. Account-linked order history must remain scoped to the authenticated user. Uploaded files must only expose intended product media, logs/error responses must avoid leaking secrets, and admin credentials must not be transmitted in URL query strings where infrastructure or browser tooling may retain them.
 
 ### Denial of Service
 
