@@ -50,10 +50,19 @@ Path: `artifacts/dreamline-cosmetics` (react-vite, served at `/`).
 - `PATCH /api/products/:id` (admin) — partial update; `images` (string[]) replaces the whole gallery; first item is the cover.
 - `POST /api/products/upload` (admin) — `{dataUrl}` → `{url, filename}`. Used by the admin UI to upload each picked file individually before saving the product with the final ordered URL list.
 - `DELETE /api/products/:id` (admin) — delete; cleans up every uploaded file in `images`.
-- Static `/api/uploads/products/*` serves admin-uploaded images.
-- Each product carries both `image` (cover, = `images[0]`, kept for back-compat) and `images: string[]` (full ordered gallery, max 8). Older products missing `images` are migrated on load to `images=[image]` and re-persisted. Express JSON body limit is bumped to 8 MB to allow base64 image uploads.
+- `GET  /api/uploads/products/:filename` streams admin-uploaded product images from Object Storage (handler in `routes/products.ts`, calls `streamProductImage()` in `lib/product-images.ts`). The legacy `express.static(UPLOADS_DIR, ...)` mount is gone.
+- Each product carries both `image` (cover, = `images[0]`, kept for back-compat) and `images: string[]` (full ordered gallery, max 8). Express JSON body limit is bumped to 8 MB to allow base64 image uploads.
 
-Order data is in-memory (`artifacts/api-server/src/lib/store.ts`). Products are persisted to `artifacts/api-server/data/products.json` (seeded from `src/lib/seed-products.json` on first run); image uploads are written to `data/uploads/products/` and served back via the static mount above (max 5 MB, png/jpeg/webp/gif). Business config + delivery zones in `artifacts/api-server/src/lib/business.ts`.
+### Persistence (May 2026 — autoscale-safe)
+
+Products and uploaded product images are now durable across redeploys (the project deploys as **Autoscale**, so anything written to local FS is wiped on every release).
+
+- **Product catalog** lives in PostgreSQL: `productsTable` in `lib/db/src/schema/products.ts` (`id text PK`, `name`, `price int`, `pcs int`, `description text?`, `images text[]`, timestamptz `createdAt`/`updatedAt`). All product CRUD goes through Drizzle in `artifacts/api-server/src/lib/products.ts` — every export is async.
+- **Product images** live in Replit Object Storage (GCS). Upload/delete/stream helpers are in `artifacts/api-server/src/lib/product-images.ts`. Objects are stored under `${PRIVATE_OBJECT_DIR}/products/<safe-filename>`. The public-facing URL shape stays `/api/uploads/products/<filename>` (so the storefront's `resolveProductImage` and the path-traversal validator `isValidImageReference` keep working unchanged).
+- **Seed** (`src/lib/seed-products.json`) is now `[]`. The catalog is no longer auto-seeded on a fresh deploy — the admin populates it via the `/admin` UI.
+- **Still in-memory and NOT yet persistent**: orders (`lib/store.ts`) and user accounts (`lib/users.ts`). Both reset on redeploy. Migrating these to Postgres is a recommended follow-up.
+
+Business config + delivery zones in `artifacts/api-server/src/lib/business.ts` (static — config-as-code).
 
 ## Payment flow (Apr 2026 update)
 

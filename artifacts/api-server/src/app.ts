@@ -3,7 +3,6 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { UPLOADS_DIR } from "./lib/products";
 
 const app: Express = express();
 
@@ -32,15 +31,10 @@ app.use(cors());
 app.use(express.json({ limit: "8mb" }));
 app.use(express.urlencoded({ extended: true, limit: "8mb" }));
 
-// Serve uploaded product images (long-lived cache OK; filenames are unique per upload)
-app.use(
-  "/api/uploads/products",
-  express.static(UPLOADS_DIR, {
-    maxAge: "30d",
-    fallthrough: true,
-    index: false,
-  }),
-);
+// Note: uploaded product images are now served by the streaming route in
+// `routes/products.ts` (`GET /api/uploads/products/:filename`) which reads
+// from Object Storage. The old `express.static(UPLOADS_DIR, ...)` mount has
+// been removed.
 
 app.use("/api", router);
 

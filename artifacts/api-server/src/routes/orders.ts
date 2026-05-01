@@ -59,7 +59,7 @@ router.post("/orders", async (req, res) => {
 
   for (const it of body.items) {
     const productId = it.productId !== undefined ? String(it.productId) : "";
-    const product = getProduct(productId);
+    const product = await getProduct(productId);
     if (!product) {
       return res
         .status(400)

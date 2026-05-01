@@ -1,7 +1,14 @@
-import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
-import seedJson from "./seed-products.json";
+import { eq, asc } from "drizzle-orm";
+import { db, productsTable, type ProductRow } from "@workspace/db";
+import {
+  uploadProductImage,
+  deleteProductImage,
+  isSafeUploadFilename,
+  UPLOADS_URL_PREFIX,
+} from "./product-images";
+
+export { UPLOADS_URL_PREFIX };
 
 export type Product = {
   id: string;
@@ -17,26 +24,7 @@ export type Product = {
   updatedAt: number;
 };
 
-const DATA_DIR = path.resolve(process.cwd(), "data");
-const PRODUCTS_FILE = path.join(DATA_DIR, "products.json");
-export const UPLOADS_DIR = path.join(DATA_DIR, "uploads", "products");
-export const UPLOADS_URL_PREFIX = "/api/uploads/products";
-
-// Strict basename: ASCII letters/digits/dot/dash/underscore only. Crucially:
-// no slashes, no backslashes, no URL-encoded characters (`%` is excluded),
-// and no whitespace.
-const UPLOAD_FILENAME_RE = /^[A-Za-z0-9._-]+$/;
-const MAX_UPLOAD_FILENAME = 200;
-
-function isSafeUploadFilename(filename: string): boolean {
-  if (!filename || filename.length > MAX_UPLOAD_FILENAME) return false;
-  if (filename === "." || filename === "..") return false;
-  if (!UPLOAD_FILENAME_RE.test(filename)) return false;
-  // Belt-and-braces: even though `..` and `/` are excluded by the regex,
-  // explicitly reject any literal `..` segment to make the intent obvious.
-  if (filename.includes("..")) return false;
-  return true;
-}
+const MAX_IMAGES_PER_PRODUCT = 8;
 
 /**
  * Validate any string the API will persist into a product's `images` array.
@@ -61,97 +49,47 @@ export function isValidImageReference(value: unknown): boolean {
   return true;
 }
 
-function ensureDirs() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-}
-
-type SeedProduct = {
-  name: string;
-  pcs: number;
-  price: number;
-  imageOverride?: string;
-};
-
 function defaultImageForIndex(i: number): string {
   const TOTAL = 48;
   return `/products/product_${(i % TOTAL) + 1}.png`;
-}
-
-function seedFromBundled(): Product[] {
-  const now = Date.now();
-  const seed = seedJson as SeedProduct[];
-  return seed.map((p, i) => {
-    const cover = p.imageOverride ?? defaultImageForIndex(i);
-    return {
-      id: `p_${(i + 1).toString().padStart(4, "0")}`,
-      name: p.name,
-      price: Number(p.price) || 0,
-      pcs: Number(p.pcs) || 0,
-      description: undefined,
-      image: cover,
-      images: [cover],
-      createdAt: now,
-      updatedAt: now,
-    };
-  });
-}
-
-// Ensure every persisted product has a non-empty `images` array. Older
-// records were saved before multi-image support and only have `image`.
-function normalizeStored(list: Product[]): Product[] {
-  return list.map((p) => {
-    const imgs = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
-    if (imgs.length === 0 && p.image) {
-      return { ...p, images: [p.image] };
-    }
-    return { ...p, images: imgs, image: imgs[0] ?? p.image };
-  });
-}
-
-let products: Product[] | null = null;
-
-function load(): Product[] {
-  if (products) return products;
-  ensureDirs();
-  try {
-    if (fs.existsSync(PRODUCTS_FILE)) {
-      const raw = fs.readFileSync(PRODUCTS_FILE, "utf8");
-      const parsed = JSON.parse(raw) as Product[];
-      if (Array.isArray(parsed)) {
-        const normalized = normalizeStored(parsed);
-        // Only re-write the file if normalization actually changed something
-        // (cheap structural check via JSON length).
-        const changed =
-          JSON.stringify(parsed) !== JSON.stringify(normalized);
-        products = normalized;
-        if (changed) persist();
-        return products;
-      }
-    }
-  } catch {
-    // fall through to seed
-  }
-  products = seedFromBundled();
-  persist();
-  return products;
-}
-
-function persist(): void {
-  ensureDirs();
-  fs.writeFileSync(PRODUCTS_FILE, JSON.stringify(products ?? [], null, 2));
 }
 
 function newId(): string {
   return `p_${crypto.randomBytes(6).toString("hex")}`;
 }
 
-export function listProducts(): Product[] {
-  return [...load()];
+function rowToProduct(row: ProductRow): Product {
+  const imgs = (row.images ?? []).filter(Boolean);
+  const cover = imgs[0] ?? "";
+  return {
+    id: row.id,
+    name: row.name,
+    price: row.price,
+    pcs: row.pcs,
+    description: row.description ?? undefined,
+    image: cover,
+    images: imgs,
+    createdAt: row.createdAt.getTime(),
+    updatedAt: row.updatedAt.getTime(),
+  };
 }
 
-export function getProduct(id: string): Product | undefined {
-  return load().find((p) => p.id === id);
+export async function listProducts(): Promise<Product[]> {
+  const rows = await db
+    .select()
+    .from(productsTable)
+    .orderBy(asc(productsTable.createdAt));
+  return rows.map(rowToProduct);
+}
+
+export async function getProduct(id: string): Promise<Product | undefined> {
+  const rows = await db
+    .select()
+    .from(productsTable)
+    .where(eq(productsTable.id, id))
+    .limit(1);
+  const row = rows[0];
+  return row ? rowToProduct(row) : undefined;
 }
 
 export type ProductInput = {
@@ -163,8 +101,6 @@ export type ProductInput = {
   images?: string[];
   image?: string;
 };
-
-const MAX_IMAGES_PER_PRODUCT = 8;
 
 function sanitizeImages(
   imagesRaw: string[] | undefined,
@@ -189,64 +125,50 @@ function sanitizeImages(
   return list.slice(0, MAX_IMAGES_PER_PRODUCT);
 }
 
-function removeUploadedFiles(urls: string[]): void {
-  // Resolve the uploads root once. We compare every candidate path against
-  // this exact prefix so traversal sequences cannot escape it even if a
-  // malicious filename ever slipped past the basename check.
-  const uploadsRoot = path.resolve(UPLOADS_DIR);
+async function removeUploadedFiles(urls: string[]): Promise<void> {
   for (const url of urls) {
     if (typeof url !== "string") continue;
     if (!url.startsWith(UPLOADS_URL_PREFIX + "/")) continue;
     const filename = url.slice(UPLOADS_URL_PREFIX.length + 1);
-    // Primary defense: only allow strict basenames.
     if (!isSafeUploadFilename(filename)) continue;
-    // Defense in depth: even with a basename, resolve the final path and
-    // require it to be strictly inside the uploads directory.
-    const resolved = path.resolve(uploadsRoot, filename);
-    if (
-      resolved !== path.join(uploadsRoot, filename) ||
-      !resolved.startsWith(uploadsRoot + path.sep)
-    ) {
-      continue;
-    }
-    try {
-      if (fs.existsSync(resolved)) fs.unlinkSync(resolved);
-    } catch {
-      // best-effort
-    }
+    await deleteProductImage(filename);
   }
 }
 
-export function createProduct(input: ProductInput): Product {
-  const list = load();
-  const now = Date.now();
-  const images = sanitizeImages(input.images, input.image);
-  const finalImages =
-    images.length > 0 ? images : [defaultImageForIndex(list.length)];
-  const product: Product = {
-    id: newId(),
-    name: input.name.trim(),
-    price: Math.max(0, Number(input.price) || 0),
-    pcs: Math.max(0, Math.floor(Number(input.pcs) || 0)),
-    description: input.description?.trim() || undefined,
-    image: finalImages[0]!,
-    images: finalImages,
-    createdAt: now,
-    updatedAt: now,
-  };
-  list.push(product);
-  persist();
-  return product;
+async function countProducts(): Promise<number> {
+  const rows = await db.select({ id: productsTable.id }).from(productsTable);
+  return rows.length;
 }
 
-export function updateProduct(
+export async function createProduct(input: ProductInput): Promise<Product> {
+  const images = sanitizeImages(input.images, input.image);
+  const finalImages =
+    images.length > 0 ? images : [defaultImageForIndex(await countProducts())];
+  const now = new Date();
+  const id = newId();
+
+  const [row] = await db
+    .insert(productsTable)
+    .values({
+      id,
+      name: input.name.trim(),
+      price: Math.max(0, Math.floor(Number(input.price) || 0)),
+      pcs: Math.max(0, Math.floor(Number(input.pcs) || 0)),
+      description: input.description?.trim() || null,
+      images: finalImages,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+  return rowToProduct(row!);
+}
+
+export async function updateProduct(
   id: string,
   patch: Partial<ProductInput>,
-): Product | undefined {
-  const list = load();
-  const idx = list.findIndex((p) => p.id === id);
-  if (idx === -1) return undefined;
-  const current = list[idx]!;
+): Promise<Product | undefined> {
+  const current = await getProduct(id);
+  if (!current) return undefined;
 
   let nextImages = current.images;
   let removedImages: string[] = [];
@@ -265,36 +187,36 @@ export function updateProduct(
     }
   }
 
-  const next: Product = {
-    ...current,
-    ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
-    ...(patch.price !== undefined
-      ? { price: Math.max(0, Number(patch.price) || 0) }
-      : {}),
-    ...(patch.pcs !== undefined
-      ? { pcs: Math.max(0, Math.floor(Number(patch.pcs) || 0)) }
-      : {}),
-    ...(patch.description !== undefined
-      ? { description: patch.description.trim() || undefined }
-      : {}),
-    image: nextImages[0]!,
+  const updates: Partial<typeof productsTable.$inferInsert> = {
+    updatedAt: new Date(),
     images: nextImages,
-    updatedAt: Date.now(),
   };
-  list[idx] = next;
-  persist();
-  if (removedImages.length > 0) removeUploadedFiles(removedImages);
-  return next;
+  if (patch.name !== undefined) updates.name = patch.name.trim();
+  if (patch.price !== undefined) {
+    updates.price = Math.max(0, Math.floor(Number(patch.price) || 0));
+  }
+  if (patch.pcs !== undefined) {
+    updates.pcs = Math.max(0, Math.floor(Number(patch.pcs) || 0));
+  }
+  if (patch.description !== undefined) {
+    updates.description = patch.description.trim() || null;
+  }
+
+  const [row] = await db
+    .update(productsTable)
+    .set(updates)
+    .where(eq(productsTable.id, id))
+    .returning();
+
+  if (removedImages.length > 0) await removeUploadedFiles(removedImages);
+  return row ? rowToProduct(row) : undefined;
 }
 
-export function deleteProduct(id: string): boolean {
-  const list = load();
-  const idx = list.findIndex((p) => p.id === id);
-  if (idx === -1) return false;
-  const removed = list[idx]!;
-  list.splice(idx, 1);
-  persist();
-  removeUploadedFiles(removed.images);
+export async function deleteProduct(id: string): Promise<boolean> {
+  const existing = await getProduct(id);
+  if (!existing) return false;
+  await db.delete(productsTable).where(eq(productsTable.id, id));
+  await removeUploadedFiles(existing.images);
   return true;
 }
 
@@ -303,28 +225,25 @@ export type SaveImageResult = {
   filename: string;
 };
 
-const ALLOWED_MIMES: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/webp": "webp",
-  "image/gif": "gif",
-};
+const ALLOWED_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+]);
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
-export function saveImageFromDataUrl(
+export async function saveImageFromDataUrl(
   dataUrl: string,
-  productId?: string,
-): SaveImageResult {
-  ensureDirs();
+): Promise<SaveImageResult> {
   const match = /^data:([^;]+);base64,(.+)$/.exec(dataUrl);
   if (!match) {
     throw new Error("Image must be a base64 data URL.");
   }
   const mime = match[1]!.toLowerCase();
-  const ext = ALLOWED_MIMES[mime];
-  if (!ext) {
+  if (!ALLOWED_MIMES.has(mime)) {
     throw new Error(`Unsupported image type: ${mime}`);
   }
   const buffer = Buffer.from(match[2]!, "base64");
@@ -332,9 +251,5 @@ export function saveImageFromDataUrl(
   if (buffer.length > MAX_BYTES) {
     throw new Error("Image exceeds 5 MB.");
   }
-  const id = productId || crypto.randomBytes(6).toString("hex");
-  const filename = `${id}_${Date.now()}.${ext}`;
-  const filepath = path.join(UPLOADS_DIR, filename);
-  fs.writeFileSync(filepath, buffer);
-  return { url: `${UPLOADS_URL_PREFIX}/${filename}`, filename };
+  return uploadProductImage(buffer, mime);
 }
