@@ -17,6 +17,8 @@ export type OrderStatus =
 
 export type Order = {
   id: string;
+  /** Immutable account reference set at creation time when the request is authenticated. */
+  userId?: string;
   customer: {
     name: string;
     phone: string;

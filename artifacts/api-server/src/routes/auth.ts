@@ -109,19 +109,7 @@ router.post("/auth/logout", (_req, res) => {
 
 router.get("/auth/orders", requireUser, (req, res) => {
   const user = (req as unknown as { user: import("../lib/users").User }).user;
-  const phoneDigits = (user.phone || "").replace(/\D/g, "");
-  const orders = listOrders().filter((o) => {
-    if (o.customer.email && o.customer.email.toLowerCase() === user.email) {
-      return true;
-    }
-    if (phoneDigits) {
-      const op = (o.customer.phone || "").replace(/\D/g, "");
-      if (op && (op === phoneDigits || op.endsWith(phoneDigits.slice(-9)))) {
-        return true;
-      }
-    }
-    return false;
-  });
+  const orders = listOrders().filter((o) => o.userId === user.id);
   res.json({ orders });
 });
 
