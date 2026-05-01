@@ -125,14 +125,49 @@ function sanitizeImages(
   return list.slice(0, MAX_IMAGES_PER_PRODUCT);
 }
 
-async function removeUploadedFiles(urls: string[]): Promise<void> {
+async function isImageReferencedElsewhere(
+  url: string,
+  excludeProductId: string | null,
+): Promise<boolean> {
+  // Defensive ref-count: do not delete an upload object that is still referenced
+  // by another product row. Two products can share an image URL if an admin
+  // manually pasted/reused it (the upload pipeline always generates unique
+  // filenames, so this is rare but possible).
+  const rows = await db
+    .select({ id: productsTable.id, images: productsTable.images })
+    .from(productsTable);
+  for (const row of rows) {
+    if (excludeProductId && row.id === excludeProductId) continue;
+    if ((row.images ?? []).includes(url)) return true;
+  }
+  return false;
+}
+
+async function removeUploadedFiles(
+  urls: string[],
+  excludeProductId: string | null,
+): Promise<void> {
   for (const url of urls) {
     if (typeof url !== "string") continue;
     if (!url.startsWith(UPLOADS_URL_PREFIX + "/")) continue;
     const filename = url.slice(UPLOADS_URL_PREFIX.length + 1);
     if (!isSafeUploadFilename(filename)) continue;
+    if (await isImageReferencedElsewhere(url, excludeProductId)) continue;
     await deleteProductImage(filename);
   }
+}
+
+/**
+ * Best-effort cleanup helper for routes: when a DB write fails AFTER images
+ * were uploaded, delete those newly-uploaded objects so they do not leak as
+ * orphans in object storage. Safe to call with an empty list.
+ *
+ * Caller is responsible for passing only URLs that were just uploaded in the
+ * current request — we still ref-check against the DB defensively.
+ */
+export async function cleanupOrphanUploads(urls: string[]): Promise<void> {
+  if (!urls.length) return;
+  await removeUploadedFiles(urls, null);
 }
 
 async function countProducts(): Promise<number> {
@@ -208,7 +243,7 @@ export async function updateProduct(
     .where(eq(productsTable.id, id))
     .returning();
 
-  if (removedImages.length > 0) await removeUploadedFiles(removedImages);
+  if (removedImages.length > 0) await removeUploadedFiles(removedImages, id);
   return row ? rowToProduct(row) : undefined;
 }
 
@@ -216,7 +251,8 @@ export async function deleteProduct(id: string): Promise<boolean> {
   const existing = await getProduct(id);
   if (!existing) return false;
   await db.delete(productsTable).where(eq(productsTable.id, id));
-  await removeUploadedFiles(existing.images);
+  // Row is gone, so no need to exclude self.
+  await removeUploadedFiles(existing.images, null);
   return true;
 }
 
