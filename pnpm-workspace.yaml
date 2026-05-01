@@ -170,3 +170,5 @@ overrides:
   "yaml@2": "2.8.3"               # GHSA-48c2-rrv3-qjmp
   "brace-expansion@2": "2.0.3"    # GHSA-f886-m6hf-6m8v
   "postcss@8": "8.5.12"           # GHSA-qx2v-qp2m-jg93
+  "uuid": "14.0.0"               # GHSA-w5hq-g745-h8pq (affects uuid <14.0.0)
+  "@tootallnate/once": "3.0.1"   # GHSA-vpq2-c234-7xj6 (affects @tootallnate/once <3.0.1)
