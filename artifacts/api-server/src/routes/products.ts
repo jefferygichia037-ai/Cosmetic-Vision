@@ -392,6 +392,148 @@ router.post(
   }),
 );
 
+// Admin: bulk-create products from a parsed spreadsheet (CSV / XLSX).
+// Body: { products: [{ name, price, pcs, description? }] }
+// Image association is intentionally out of scope — admins use the existing
+// /products/bulk-image-upload flow afterwards to attach photos by filename.
+//
+// Each row is validated independently; one bad row never blocks the others.
+// Response: { results: [{ index, ok, product?, error? }], summary }
+const BULK_CREATE_MAX_ROWS = 500;
+
+type BulkCreateRow = {
+  name?: unknown;
+  price?: unknown;
+  pcs?: unknown;
+  description?: unknown;
+};
+
+router.post(
+  "/products/bulk-create",
+  adminGuard,
+  asyncHandler(async (req, res) => {
+    const body = (req.body || {}) as { products?: unknown };
+    if (!Array.isArray(body.products) || body.products.length === 0) {
+      res.status(400).json({ error: "products[] is required" });
+      return;
+    }
+    if (body.products.length > BULK_CREATE_MAX_ROWS) {
+      res.status(400).json({
+        error: `Too many rows in one batch (max ${BULK_CREATE_MAX_ROWS}).`,
+      });
+      return;
+    }
+
+    type Result = {
+      index: number;
+      ok: boolean;
+      product?: unknown;
+      error?: string;
+      rowName?: string;
+    };
+    const results: Result[] = [];
+
+    // Snapshot existing product names once so we can reject case-insensitive
+    // duplicates without making the client trust its own (possibly stale)
+    // snapshot. Names are normalised the same way on both sides.
+    const existingNames = new Set<string>();
+    for (const p of await listProducts()) {
+      existingNames.add(p.name.trim().toLowerCase());
+    }
+    // Track names already created during this request so a single batch
+    // doesn't slip duplicates past us.
+    const seenInBatch = new Set<string>();
+
+    for (let i = 0; i < body.products.length; i += 1) {
+      const raw = body.products[i] as BulkCreateRow;
+      const rowName =
+        typeof raw?.name === "string" ? raw.name.trim() : String(raw?.name ?? "");
+      const name = rowName;
+      if (!name || name.length < 2) {
+        results.push({
+          index: i,
+          ok: false,
+          error: "Name is required (at least 2 characters).",
+          rowName,
+        });
+        continue;
+      }
+      const price = Number(raw?.price);
+      if (!Number.isFinite(price) || price < 0) {
+        results.push({
+          index: i,
+          ok: false,
+          error: "Price must be a non-negative number.",
+          rowName,
+        });
+        continue;
+      }
+      const pcs = Number(raw?.pcs);
+      if (!Number.isFinite(pcs) || pcs < 0) {
+        results.push({
+          index: i,
+          ok: false,
+          error: "Stock (pcs) must be a non-negative number.",
+          rowName,
+        });
+        continue;
+      }
+
+      const nameKey = name.toLowerCase();
+      if (existingNames.has(nameKey)) {
+        results.push({
+          index: i,
+          ok: false,
+          error: "A product with this name already exists.",
+          rowName,
+        });
+        continue;
+      }
+      if (seenInBatch.has(nameKey)) {
+        results.push({
+          index: i,
+          ok: false,
+          error: "Duplicate name in this import.",
+          rowName,
+        });
+        continue;
+      }
+
+      const description =
+        typeof raw?.description === "string" && raw.description.trim()
+          ? raw.description.trim()
+          : undefined;
+
+      try {
+        const product = await createProduct({
+          name,
+          price: Math.round(price),
+          pcs: Math.round(pcs),
+          description,
+        });
+        seenInBatch.add(nameKey);
+        results.push({ index: i, ok: true, product, rowName });
+      } catch (e) {
+        results.push({
+          index: i,
+          ok: false,
+          error: e instanceof Error ? e.message : "Create failed",
+          rowName,
+        });
+      }
+    }
+
+    res.status(200).json({
+      results,
+      summary: {
+        total: results.length,
+        created: results.filter((r) => r.ok).length,
+        failed: results.filter((r) => !r.ok).length,
+      },
+    });
+  }),
+);
+
 // Admin: update product
 router.patch(
   "/products/:id",

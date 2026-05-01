@@ -276,6 +276,23 @@ export const api = {
       json: { files },
       headers: bearer(token),
     }),
+  bulkCreateProducts: (
+    products: {
+      name: string;
+      price: number;
+      pcs: number;
+      description?: string;
+    }[],
+    token: string | null,
+  ) =>
+    request<{
+      results: BulkCreateResult[];
+      summary: { total: number; created: number; failed: number };
+    }>("/products/bulk-create", {
+      method: "POST",
+      json: { products },
+      headers: bearer(token),
+    }),
 };
 
 export type BulkImageUploadResult = {
@@ -285,4 +302,12 @@ export type BulkImageUploadResult = {
   productName?: string;
   newUrl?: string;
   error?: string;
+};
+
+export type BulkCreateResult = {
+  index: number;
+  ok: boolean;
+  product?: ApiProduct;
+  error?: string;
+  rowName?: string;
 };

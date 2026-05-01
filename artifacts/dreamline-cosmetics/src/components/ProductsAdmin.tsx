@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Edit3,
+  FileSpreadsheet,
   ImagePlus,
   Loader2,
   PackageX,
@@ -19,6 +20,7 @@ import { api, type ApiProduct } from "@/lib/api";
 import { formatKES } from "@/lib/business";
 import { resolveProductImage } from "@/lib/productImage";
 import { BulkImageUpload } from "./BulkImageUpload";
+import { BulkProductImport } from "./BulkProductImport";
 
 type Props = { token: string | null };
 
@@ -72,6 +74,7 @@ export function ProductsAdmin({ token }: Props) {
     { mode: "create" } | { mode: "edit"; product: ApiProduct } | null
   >(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const stockCounts = useMemo(() => {
     const counts = { out: 0, low: 0, ok: 0 };
@@ -149,6 +152,16 @@ export function ProductsAdmin({ token }: Props) {
           >
             <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
             Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            disabled={!products}
+            title={!products ? "Loading current catalogue…" : undefined}
+            className="inline-flex items-center gap-2 border border-border px-4 py-2 text-xs uppercase tracking-[0.2em] hover:bg-card transition-colors disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Import products
           </button>
           <button
             type="button"
@@ -329,6 +342,22 @@ export function ProductsAdmin({ token }: Props) {
               const map = new Map(prev.map((p) => [p.id, p]));
               for (const u of updated) map.set(u.id, u);
               return prev.map((p) => map.get(p.id) ?? p);
+            });
+          }}
+        />
+      )}
+
+      {importOpen && (
+        <BulkProductImport
+          token={token}
+          existingProducts={products ?? []}
+          onClose={() => setImportOpen(false)}
+          onComplete={(created) => {
+            setProducts((prev) => {
+              const existing = prev ?? [];
+              const knownIds = new Set(existing.map((p) => p.id));
+              const fresh = created.filter((c) => !knownIds.has(c.id));
+              return [...fresh, ...existing];
             });
           }}
         />
