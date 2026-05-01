@@ -22,6 +22,45 @@ const PRODUCTS_FILE = path.join(DATA_DIR, "products.json");
 export const UPLOADS_DIR = path.join(DATA_DIR, "uploads", "products");
 export const UPLOADS_URL_PREFIX = "/api/uploads/products";
 
+// Strict basename: ASCII letters/digits/dot/dash/underscore only. Crucially:
+// no slashes, no backslashes, no URL-encoded characters (`%` is excluded),
+// and no whitespace.
+const UPLOAD_FILENAME_RE = /^[A-Za-z0-9._-]+$/;
+const MAX_UPLOAD_FILENAME = 200;
+
+function isSafeUploadFilename(filename: string): boolean {
+  if (!filename || filename.length > MAX_UPLOAD_FILENAME) return false;
+  if (filename === "." || filename === "..") return false;
+  if (!UPLOAD_FILENAME_RE.test(filename)) return false;
+  // Belt-and-braces: even though `..` and `/` are excluded by the regex,
+  // explicitly reject any literal `..` segment to make the intent obvious.
+  if (filename.includes("..")) return false;
+  return true;
+}
+
+/**
+ * Validate any string the API will persist into a product's `images` array.
+ *
+ * Upload-prefixed URLs MUST point at a strict basename inside the uploads
+ * directory — otherwise they could be exploited by `removeUploadedFiles()`
+ * to delete arbitrary files outside the uploads folder.
+ *
+ * Non-upload references (static bundled assets like `/products/foo.png` or
+ * external URLs) are accepted as-is because they are never used as deletion
+ * targets by `removeUploadedFiles()` (it skips anything that doesn't start
+ * with `UPLOADS_URL_PREFIX + "/"`).
+ */
+export function isValidImageReference(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith(UPLOADS_URL_PREFIX + "/")) {
+    const filename = trimmed.slice(UPLOADS_URL_PREFIX.length + 1);
+    return isSafeUploadFilename(filename);
+  }
+  return true;
+}
+
 function ensureDirs() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -136,23 +175,42 @@ function sanitizeImages(
     for (const it of imagesRaw) {
       if (typeof it !== "string") continue;
       const v = it.trim();
-      if (v && !list.includes(v)) list.push(v);
+      if (!v) continue;
+      // Reject path-traversal/encoded payloads in upload URLs to prevent
+      // arbitrary-file deletion via removeUploadedFiles().
+      if (!isValidImageReference(v)) continue;
+      if (!list.includes(v)) list.push(v);
     }
   }
   if (list.length === 0 && imageRaw) {
     const v = imageRaw.trim();
-    if (v) list.push(v);
+    if (v && isValidImageReference(v)) list.push(v);
   }
   return list.slice(0, MAX_IMAGES_PER_PRODUCT);
 }
 
 function removeUploadedFiles(urls: string[]): void {
+  // Resolve the uploads root once. We compare every candidate path against
+  // this exact prefix so traversal sequences cannot escape it even if a
+  // malicious filename ever slipped past the basename check.
+  const uploadsRoot = path.resolve(UPLOADS_DIR);
   for (const url of urls) {
+    if (typeof url !== "string") continue;
     if (!url.startsWith(UPLOADS_URL_PREFIX + "/")) continue;
     const filename = url.slice(UPLOADS_URL_PREFIX.length + 1);
-    const fp = path.join(UPLOADS_DIR, filename);
+    // Primary defense: only allow strict basenames.
+    if (!isSafeUploadFilename(filename)) continue;
+    // Defense in depth: even with a basename, resolve the final path and
+    // require it to be strictly inside the uploads directory.
+    const resolved = path.resolve(uploadsRoot, filename);
+    if (
+      resolved !== path.join(uploadsRoot, filename) ||
+      !resolved.startsWith(uploadsRoot + path.sep)
+    ) {
+      continue;
+    }
     try {
-      if (fs.existsSync(fp)) fs.unlinkSync(fp);
+      if (fs.existsSync(resolved)) fs.unlinkSync(resolved);
     } catch {
       // best-effort
     }
@@ -200,7 +258,7 @@ export function updateProduct(
     }
   } else if (patch.image !== undefined) {
     const v = patch.image.trim();
-    if (v) {
+    if (v && isValidImageReference(v)) {
       // Legacy single-image update: replace cover, drop the rest.
       nextImages = [v];
       removedImages = current.images.filter((u) => u !== v);
