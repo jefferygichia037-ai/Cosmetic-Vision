@@ -5,6 +5,7 @@ import { ProductsAdmin } from "@/components/ProductsAdmin";
 import {
   api,
   adminEventStreamUrl,
+  fetchAdminSseToken,
   type InvestorMetrics,
   type StoryResponse,
   type PitchResponse,
@@ -138,14 +139,15 @@ export default function AdminPage() {
   }, [token, auth.loading]);
 
   useEffect(() => {
-    if (needsAuth) {
+    if (needsAuth || !token) {
       setLiveStatus("off");
       return;
     }
-    setLiveStatus("connecting");
-    const es = new EventSource(adminEventStreamUrl(token));
-    es.onopen = () => setLiveStatus("live");
-    es.onerror = () => setLiveStatus("off");
+
+    let cancelled = false;
+    let es: EventSource | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryDelay = 2000;
 
     const onMetrics = (e: MessageEvent) => {
       try {
@@ -177,13 +179,52 @@ export default function AdminPage() {
       }
     };
 
-    es.addEventListener("metrics", onMetrics as EventListener);
-    es.addEventListener("order.created", onOrder("created") as EventListener);
-    es.addEventListener("order.paid", onOrder("paid") as EventListener);
-    es.addEventListener("order.updated", onOrder("updated") as EventListener);
+    function scheduleReconnect() {
+      if (cancelled) return;
+      setLiveStatus("connecting");
+      retryTimer = setTimeout(() => {
+        if (!cancelled) void connect();
+      }, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30_000);
+    }
+
+    async function connect() {
+      if (cancelled || !token) return;
+      setLiveStatus("connecting");
+      let sseToken: string;
+      try {
+        sseToken = await fetchAdminSseToken(token);
+      } catch {
+        if (!cancelled) scheduleReconnect();
+        return;
+      }
+      if (cancelled) return;
+
+      const source = new EventSource(adminEventStreamUrl(sseToken));
+      es = source;
+
+      source.onopen = () => {
+        retryDelay = 2000;
+        setLiveStatus("live");
+      };
+      source.onerror = () => {
+        source.close();
+        es = null;
+        if (!cancelled) scheduleReconnect();
+      };
+
+      source.addEventListener("metrics", onMetrics as EventListener);
+      source.addEventListener("order.created", onOrder("created") as EventListener);
+      source.addEventListener("order.paid", onOrder("paid") as EventListener);
+      source.addEventListener("order.updated", onOrder("updated") as EventListener);
+    }
+
+    void connect();
 
     return () => {
-      es.close();
+      cancelled = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
+      es?.close();
       setLiveStatus("off");
     };
   }, [token, needsAuth]);

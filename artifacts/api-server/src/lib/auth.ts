@@ -5,7 +5,17 @@ import { findUserById, type User } from "./users";
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function secret(): string {
-  return process.env["SESSION_SECRET"] || "dev-fallback-session-secret";
+  const s = process.env["SESSION_SECRET"];
+  if (!s) {
+    if (process.env["NODE_ENV"] === "production") {
+      throw new Error(
+        "SESSION_SECRET environment variable is required in production. " +
+          "Set a high-entropy random string to enable token signing.",
+      );
+    }
+    return "dev-fallback-session-secret";
+  }
+  return s;
 }
 
 function b64url(input: Buffer | string): string {

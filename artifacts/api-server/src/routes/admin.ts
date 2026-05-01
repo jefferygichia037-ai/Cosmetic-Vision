@@ -3,6 +3,7 @@ import { listOrders } from "../lib/store";
 import { BUSINESS } from "../lib/business";
 import { bus, type OrderEvent } from "../lib/events";
 import { adminGuard } from "../lib/admin-guard";
+import { issueSseToken, consumeSseToken } from "../lib/sse-tokens";
 
 const router: IRouter = Router();
 
@@ -60,7 +61,18 @@ router.get("/admin/investor-metrics", adminGuard, (_req, res) => {
   res.json(computeMetrics());
 });
 
-router.get("/admin/events", adminGuard, (req, res) => {
+router.post("/admin/events/token", adminGuard, (_req, res) => {
+  res.json({ token: issueSseToken() });
+});
+
+router.get("/admin/events", (req, res) => {
+  const rawToken =
+    typeof req.query["token"] === "string" ? req.query["token"] : "";
+  if (!rawToken || !consumeSseToken(rawToken)) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");

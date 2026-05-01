@@ -9,12 +9,7 @@ export function adminGuard(
 ): void {
   const header =
     req.header("authorization") ?? req.header("x-admin-token") ?? "";
-  const headerToken = header.replace(/^Bearer\s+/i, "").trim();
-  const queryToken =
-    typeof req.query["token"] === "string"
-      ? (req.query["token"] as string)
-      : "";
-  const token = headerToken || queryToken;
+  const token = header.replace(/^Bearer\s+/i, "").trim();
 
   // 1) Static admin token (legacy/back-compat)
   const expected = process.env.ADMIN_TOKEN;

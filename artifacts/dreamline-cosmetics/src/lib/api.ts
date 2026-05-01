@@ -176,9 +176,21 @@ export type AuthUser = {
 
 export type AuthResponse = { token: string; user: AuthUser };
 
-export function adminEventStreamUrl(token: string | null): string {
-  const base = `${API_BASE}/admin/events`;
-  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+export async function fetchAdminSseToken(token: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/admin/events/token`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to obtain SSE token (${res.status})`);
+  const data = (await res.json()) as { token: string };
+  return data.token;
+}
+
+export function adminEventStreamUrl(sseToken: string): string {
+  return `${API_BASE}/admin/events?token=${encodeURIComponent(sseToken)}`;
 }
 
 export const api = {
